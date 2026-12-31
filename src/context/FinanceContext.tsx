@@ -471,8 +471,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const saveBill = useCallback(
     (billInput: Omit<Bill, 'id' | 'paidHistory'> & { id?: string; paidHistory?: Bill['paidHistory'] }) => {
+      let wasExisting = false;
       mutateData((prev) => {
-        if (billInput.id) {
+        const exists = Boolean(billInput.id && prev.bills.some((b) => b.id === billInput.id));
+        wasExisting = exists;
+        if (exists && billInput.id) {
           return {
             ...prev,
             bills: prev.bills.map((b) =>
@@ -484,12 +487,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
         const created: Bill = {
           ...billInput,
-          id: generateId('bill'),
+          id: billInput.id || generateId('bill'),
           paidHistory: billInput.paidHistory || [],
         };
         return { ...prev, bills: [...prev.bills, created] };
       });
-      notify(billInput.id ? 'Pago programado actualizado' : 'Cuenta por pagar agregada');
+      notify(wasExisting ? 'Gasto fijo actualizado' : 'Gasto fijo / suscripción guardado');
     },
     [mutateData, notify]
   );
