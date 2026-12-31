@@ -35,6 +35,7 @@ import { GoalsView } from './components/GoalsView';
 import { ReportsView } from './components/ReportsView';
 import { SettingsSyncView } from './components/SettingsSyncView';
 import { TransactionModal } from './components/TransactionModal';
+import { RecurringQuickModal, RecurringQuickMode } from './components/RecurringQuickModal';
 import { PinLockScreen } from './components/PinLockScreen';
 
 const NAV_ITEMS: Array<{
@@ -62,6 +63,8 @@ const AppShell: React.FC = () => {
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [txDefaultType, setTxDefaultType] = useState<TransactionType>('expense');
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [recurringModalOpen, setRecurringModalOpen] = useState(false);
+  const [recurringMode, setRecurringMode] = useState<RecurringQuickMode>('expense');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pinUnlocked, setPinUnlocked] = useState(false);
 
@@ -77,6 +80,11 @@ const AppShell: React.FC = () => {
   const openEditTx = (tx: Transaction) => {
     setEditingTx(tx);
     setTxModalOpen(true);
+  };
+
+  const openRecurringQuick = (mode: RecurringQuickMode) => {
+    setRecurringMode(mode);
+    setRecurringModalOpen(true);
   };
 
   if (data.settings.pinCode && !pinUnlocked) {
@@ -266,6 +274,7 @@ const AppShell: React.FC = () => {
             onSelectMonth={setSelectedMonth}
             onNavigate={setActiveTab}
             onOpenNewTx={openNewTx}
+            onOpenRecurring={openRecurringQuick}
           />
         )}
         {activeTab === 'transactions' && (
@@ -417,6 +426,13 @@ const AppShell: React.FC = () => {
         }}
         editingTx={editingTx}
         defaultType={txDefaultType}
+      />
+
+      {/* Global Recurring Income & Subscriptions Quick Modal */}
+      <RecurringQuickModal
+        open={recurringModalOpen}
+        mode={recurringMode}
+        onClose={() => setRecurringModalOpen(false)}
       />
 
       {/* Floating Toast */}

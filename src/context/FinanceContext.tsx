@@ -33,7 +33,7 @@ import {
   setActiveRoomId,
 } from '../services/liveSync';
 
-const STORAGE_KEY = 'cf_finance_data_v3';
+const STORAGE_KEY = 'cf_finance_data_v4';
 
 function applyTransactionToAccounts(
   accounts: Account[],

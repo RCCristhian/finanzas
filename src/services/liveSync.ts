@@ -5,7 +5,7 @@ import { FinanceData } from '../types';
  * Uses a dedicated cloud vault so PC, tablet, and smartphone stay automatically
  * synchronized without requiring tokens, logins, or QR codes.
  */
-const DEFAULT_ROOM_ID = 'cfrccristhian2026cleanv3x8m2';
+const DEFAULT_ROOM_ID = 'cfrccristhian2026blankv4p7k3';
 const CUSTOM_ROOM_STORAGE_KEY = 'cf_live_room_id_v1';
 
 export function getActiveRoomId(): string {

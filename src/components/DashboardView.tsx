@@ -11,9 +11,12 @@ import {
   Target,
   Trophy,
   HandCoins,
+  Tv,
+  Repeat,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { NavTab, TransactionType } from '../types';
+import { RecurringQuickMode } from './RecurringQuickModal';
 import {
   convertCurrency,
   daysUntil,
@@ -27,6 +30,7 @@ interface DashboardViewProps {
   onSelectMonth: (m: string) => void;
   onNavigate: (tab: NavTab) => void;
   onOpenNewTx: (type?: TransactionType) => void;
+  onOpenRecurring: (mode: RecurringQuickMode) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -34,6 +38,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSelectMonth,
   onNavigate,
   onOpenNewTx,
+  onOpenRecurring,
 }) => {
   const { data, payBill } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
@@ -203,72 +208,97 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       : null;
 
   return (
-    <div className="space-y-6">
-      {/* SECTION 1: FINANCIAL COMMAND HERO (Net Worth Focal Point + Instant Daily Actions) */}
-      <section className="rb-box p-6 sm:p-7">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          {/* Left: Big Net Worth + Vitals */}
-          <div>
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-bold uppercase tracking-[0.12em]" style={{ color: 'var(--ink3)' }}>
-                Patrimonio Neto Total
-              </span>
-              <span className="rb-tag rb-tag-ok">{primaryCurrency}</span>
+    <div className="space-y-8">
+      {/* SECTION 1: FINANCIAL COMMAND HERO */}
+      <section>
+        <div className="rb-section-label">
+          <span className="w-2 h-2 rounded-full" style={{ background: 'var(--hanko-hi)' }} />
+          <span>Resumen Patrimonial y Acciones Rápidas</span>
+        </div>
+        <div className="rb-box rb-accent-crimson p-6 sm:p-7">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+            {/* Left: Big Net Worth + Vitals */}
+            <div>
+              <div className="flex items-center gap-2.5">
+                <span className="text-xs font-bold uppercase tracking-[0.12em]" style={{ color: 'var(--ink3)' }}>
+                  Patrimonio Neto Total
+                </span>
+                <span className="rb-tag rb-tag-ok">{primaryCurrency}</span>
+              </div>
+
+              <p className="font-num text-4xl sm:text-5xl font-extrabold mt-2 tracking-tight" style={{ color: 'var(--ink)' }}>
+                {formatMoney(netWorth, primaryCurrency, privacyMode)}
+              </p>
+
+              {/* 3 Distinct Vital Pills */}
+              <div className="flex flex-wrap items-center gap-2.5 mt-4 text-xs">
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl" style={{ background: 'var(--ok-bg)' }}>
+                  <span className="w-2 h-2 rounded-full" style={{ background: 'var(--ok)' }} />
+                  <span style={{ color: 'var(--ink2)' }}>Cuentas:</span>
+                  <strong className="font-num" style={{ color: 'var(--ok)' }}>
+                    {formatMoney(totalAssets, primaryCurrency, privacyMode)}
+                  </strong>
+                </div>
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl" style={{ background: 'var(--bad-bg)' }}>
+                  <span className="w-2 h-2 rounded-full" style={{ background: 'var(--bad)' }} />
+                  <span style={{ color: 'var(--ink2)' }}>Deudas:</span>
+                  <strong className="font-num" style={{ color: 'var(--bad)' }}>
+                    {formatMoney(totalDebt, primaryCurrency, privacyMode)}
+                  </strong>
+                </div>
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl" style={{ background: 'var(--blue-bg)' }}>
+                  <span className="w-2 h-2 rounded-full" style={{ background: 'var(--blue)' }} />
+                  <span style={{ color: 'var(--ink2)' }}>Por cobrar:</span>
+                  <strong className="font-num" style={{ color: 'var(--blue)' }}>
+                    {formatMoney(owedToMe, primaryCurrency, privacyMode)}
+                  </strong>
+                </div>
+              </div>
             </div>
 
-            <p className="font-num text-4xl sm:text-5xl font-extrabold mt-2 tracking-tight" style={{ color: 'var(--ink)' }}>
-              {formatMoney(netWorth, primaryCurrency, privacyMode)}
-            </p>
-
-            {/* 3 Inline Vitals */}
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-4 text-xs sm:text-sm">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full" style={{ background: 'var(--ok)' }} />
-                <span style={{ color: 'var(--ink3)' }}>Disponible en cuentas:</span>
-                <strong className="font-num" style={{ color: 'var(--ink)' }}>
-                  {formatMoney(totalAssets, primaryCurrency, privacyMode)}
-                </strong>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full" style={{ background: 'var(--bad)' }} />
-                <span style={{ color: 'var(--ink3)' }}>Deudas y tarjetas:</span>
-                <strong className="font-num" style={{ color: totalDebt > 0 ? 'var(--bad)' : 'var(--ink)' }}>
-                  {formatMoney(totalDebt, primaryCurrency, privacyMode)}
-                </strong>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full" style={{ background: 'var(--blue)' }} />
-                <span style={{ color: 'var(--ink3)' }}>Por cobrar:</span>
-                <strong className="font-num" style={{ color: 'var(--ink)' }}>
-                  {formatMoney(owedToMe, primaryCurrency, privacyMode)}
-                </strong>
-              </div>
+            {/* Right: Instant Action Buttons (including 1-click Recurring Income & Netflix/Subscriptions) */}
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button onClick={() => onOpenNewTx('expense')} className="rb-btn h-10 px-4 text-xs sm:text-sm">
+                <Plus className="w-4 h-4" /> Registrar Gasto
+              </button>
+              <button
+                onClick={() => onOpenNewTx('income')}
+                className="rb-btn-ghost h-10 px-4 text-xs sm:text-sm"
+                style={{ borderColor: 'rgba(127,209,168,0.45)', color: 'var(--ok)' }}
+              >
+                <TrendingUp className="w-4 h-4" /> Ingreso
+              </button>
+              <button
+                onClick={() => onOpenRecurring('expense')}
+                className="rb-btn-ghost h-10 px-4 text-xs sm:text-sm"
+                style={{ borderColor: 'rgba(240,184,102,0.5)', color: 'var(--warn)' }}
+              >
+                <Tv className="w-4 h-4" /> Gasto Fijo / Netflix
+              </button>
+              <button
+                onClick={() => onOpenRecurring('income')}
+                className="rb-btn-ghost h-10 px-4 text-xs sm:text-sm"
+                style={{ borderColor: 'rgba(157,184,240,0.45)', color: 'var(--blue)' }}
+              >
+                <Repeat className="w-4 h-4" /> Ingreso Recurrente
+              </button>
+              <button onClick={() => onOpenNewTx('transfer')} className="rb-btn-ghost h-10 px-3.5 text-xs sm:text-sm">
+                <ArrowLeftRight className="w-4 h-4" /> Transferir
+              </button>
             </div>
-          </div>
-
-          {/* Right: 1-Click Daily Workflow Strip */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button onClick={() => onOpenNewTx('expense')} className="rb-btn h-11 px-5 text-sm">
-              <Plus className="w-4 h-4" /> Registrar Gasto
-            </button>
-            <button
-              onClick={() => onOpenNewTx('income')}
-              className="rb-btn-ghost h-11 px-4 text-sm"
-              style={{ borderColor: 'rgba(127,209,168,0.35)', color: 'var(--ok)' }}
-            >
-              <TrendingUp className="w-4 h-4" /> Ingreso / Sueldo
-            </button>
-            <button onClick={() => onOpenNewTx('transfer')} className="rb-btn-ghost h-11 px-4 text-sm">
-              <ArrowLeftRight className="w-4 h-4" /> Transferir
-            </button>
           </div>
         </div>
       </section>
 
-      {/* SECTION 2: MONTHLY CASHFLOW PULSE (3 Balanced KPI Cards) */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Ingresos */}
-        <div className="rb-card flex flex-col justify-between">
+      {/* SECTION 2: MONTHLY CASHFLOW PULSE */}
+      <section>
+        <div className="rb-section-label">
+          <span className="w-2 h-2 rounded-full" style={{ background: 'var(--ok)' }} />
+          <span>Pulso Mensual</span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Ingresos */}
+          <div className="rb-card rb-accent-ok flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
               Ingresos del Mes
@@ -289,7 +319,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Gastos */}
-        <div className="rb-card flex flex-col justify-between">
+        <div className="rb-card rb-accent-bad flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
               Gastos del Mes
@@ -336,10 +366,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
         </div>
+        </div>
       </section>
 
-      {/* SECTION 3: ANALYTICS (7/5 Split — Cashflow Trend + Category Breakdown) */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {/* SECTION 3: ANALYTICS */}
+      <section>
+        <div className="rb-section-label">
+          <span className="w-2 h-2 rounded-full" style={{ background: 'var(--blue)' }} />
+          <span>Análisis y Gráficos</span>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Cashflow 6-Month Bar Chart */}
         <div className="lg:col-span-7 rb-box p-6 flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -483,12 +519,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           )}
         </div>
+        </div>
       </section>
 
-      {/* SECTION 4: OPERATIONAL STRIP (Bills + Accounts + Recent Activity) */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Upcoming Bills */}
-        <div className="rb-box p-5 flex flex-col">
+      {/* SECTION 4: OPERATIONAL STRIP */}
+      <section>
+        <div className="rb-section-label">
+          <span className="w-2 h-2 rounded-full" style={{ background: 'var(--warn)' }} />
+          <span>Operación Diaria — Pagos Fijos, Cuentas y Movimientos</span>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {/* Upcoming Bills */}
+          <div className="rb-box rb-accent-warn p-5 flex flex-col">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <CalendarClock className="w-4 h-4" style={{ color: 'var(--warn)' }} />
@@ -551,7 +593,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Accounts */}
-        <div className="rb-box p-5 flex flex-col">
+        <div className="rb-box rb-accent-blue p-5 flex flex-col">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Wallet className="w-4 h-4" style={{ color: 'var(--ok)' }} />
@@ -599,7 +641,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Recent Transactions */}
-        <div className="rb-box p-5 flex flex-col">
+        <div className="rb-box rb-accent-crimson p-5 flex flex-col">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
               Últimos Movimientos
@@ -656,12 +698,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           )}
         </div>
+        </div>
       </section>
 
-      {/* SECTION 5: PLANNING STRIP (Budgets + Goals & Debts Summary) */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Budgets */}
-        <div className="rb-box p-5">
+      {/* SECTION 5: PLANNING STRIP */}
+      <section>
+        <div className="rb-section-label">
+          <span className="w-2 h-2 rounded-full" style={{ background: '#C49BDF' }} />
+          <span>Planificación — Presupuestos, Metas y Deudas</span>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Budgets */}
+          <div className="rb-box rb-accent-violet p-5">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Target className="w-4 h-4" style={{ color: 'var(--hanko-hi)' }} />
@@ -744,6 +792,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {data.debts.length > 0 ? 'Gestionar →' : '+ Registrar deuda'}
             </p>
           </button>
+        </div>
         </div>
       </section>
     </div>
