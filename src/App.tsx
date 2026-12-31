@@ -51,7 +51,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'dashboard', label: 'Resumen', shortLabel: 'Inicio', icon: LayoutDashboard },
   { id: 'transactions', label: 'Movimientos', shortLabel: 'Movs', icon: ArrowLeftRight },
-  { id: 'bills', label: 'Por Pagar', shortLabel: 'Pagos', icon: CalendarClock },
+  { id: 'bills', label: 'Fijos y Suscripciones', shortLabel: 'Fijos', icon: CalendarClock },
   { id: 'incomes', label: 'Sueldos', shortLabel: 'Sueldos', icon: Briefcase },
   { id: 'accounts', label: 'Cuentas', shortLabel: 'Cuentas', icon: Wallet },
   { id: 'budgets', label: 'Presupuestos', shortLabel: 'Topes', icon: Target },

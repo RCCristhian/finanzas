@@ -29,6 +29,15 @@ const QUICK_BILL_PRESETS: Array<{ label: string; icon: string; categoryId: strin
   { label: 'Gimnasio', icon: '💪', categoryId: 'cat_personal', currency: 'PEN' },
 ];
 
+const toMonthlyEquivalent = (amount: number, frequency: BillFrequency): number => {
+  if (frequency === 'weekly') return (amount * 52) / 12;
+  if (frequency === 'biweekly') return (amount * 24) / 12;
+  if (frequency === 'monthly') return amount;
+  if (frequency === 'bimonthly') return amount / 2;
+  if (frequency === 'yearly') return amount / 12;
+  return 0;
+};
+
 type BillTabFilter = 'all' | 'subscriptions' | 'fixed' | 'once';
 
 export const BillsView: React.FC = () => {
@@ -146,82 +155,113 @@ export const BillsView: React.FC = () => {
     });
   }, [pendingBills, billFilter]);
 
-  const annualRecurringCost = useMemo(() => {
-    return pendingBills.reduce((s, b) => {
+  const {
+    monthlyRecurringTotal,
+    monthlySubscriptionsTotal,
+    monthlyServicesTotal,
+    annualRecurringCost,
+    filteredMonthlyTotal,
+    subscriptionsCount,
+  } = useMemo(() => {
+    let allMonthly = 0;
+    let subsMonthly = 0;
+    let servicesMonthly = 0;
+    let subsCount = 0;
+    let filteredMonthly = 0;
+
+    pendingBills.forEach((b) => {
       const base = convertCurrency(b.amount, b.currency, primaryCurrency, data.settings);
-      if (b.frequency === 'weekly') return s + base * 52;
-      if (b.frequency === 'biweekly') return s + base * 24;
-      if (b.frequency === 'monthly') return s + base * 12;
-      if (b.frequency === 'bimonthly') return s + base * 6;
-      if (b.frequency === 'yearly') return s + base;
-      return s;
-    }, 0);
-  }, [pendingBills, primaryCurrency, data.settings]);
+      const mEq = toMonthlyEquivalent(base, b.frequency);
+      allMonthly += mEq;
+      if (b.categoryId === 'cat_subscriptions') {
+        subsMonthly += mEq;
+        subsCount += 1;
+      } else if (b.frequency !== 'once') {
+        servicesMonthly += mEq;
+      }
+    });
+
+    filteredPending.forEach((b) => {
+      const base = convertCurrency(b.amount, b.currency, primaryCurrency, data.settings);
+      filteredMonthly += toMonthlyEquivalent(base, b.frequency);
+    });
+
+    return {
+      monthlyRecurringTotal: Math.round(allMonthly * 100) / 100,
+      monthlySubscriptionsTotal: Math.round(subsMonthly * 100) / 100,
+      monthlyServicesTotal: Math.round(servicesMonthly * 100) / 100,
+      annualRecurringCost: Math.round(allMonthly * 12 * 100) / 100,
+      filteredMonthlyTotal: Math.round(filteredMonthly * 100) / 100,
+      subscriptionsCount: subsCount,
+    };
+  }, [pendingBills, filteredPending, primaryCurrency, data.settings]);
 
   const paidOnceBills = useMemo(
     () => data.bills.filter((b) => b.status === 'paid').sort((a, b) => b.dueDate.localeCompare(a.dueDate)),
     [data.bills]
   );
 
-  const totalPending = pendingBills.reduce(
-    (s, b) => s + convertCurrency(b.amount, b.currency, primaryCurrency, data.settings),
-    0
-  );
-  const monthlyRecurringCommitment = pendingBills
-    .filter((b) => b.frequency === 'monthly')
-    .reduce((s, b) => s + convertCurrency(b.amount, b.currency, primaryCurrency, data.settings), 0);
-
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs" style={{ color: 'var(--ink3)' }}>
-          Recibos, alquiler, servicios, suscripciones y pagos programados
-        </p>
+        <div>
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight" style={{ color: 'var(--ink)' }}>
+            Gastos Fijos y Suscripciones
+          </h1>
+          <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--ink3)' }}>
+            Administra, edita y calcula tu gasto mensual estimado en suscripciones, recibos y pagos recurrentes
+          </p>
+        </div>
         <button onClick={openNew} className="rb-btn">
-          <Plus className="w-4 h-4" /> Agregar Pago Pendiente
+          <Plus className="w-4 h-4" /> Nuevo Gasto Recurrente
         </button>
       </div>
 
-      {/* KPIs */}
+      {/* KPIs — Accurate Monthly Prorated Recurring & Subscriptions Breakdown */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rb-card-hi">
-          <p className="text-xs font-medium text-white/80">Total por Pagar</p>
+          <p className="text-xs font-medium text-white/80">Gasto Mensual Recurrente (Est.)</p>
           <p className="font-num text-2xl font-extrabold text-white mt-2">
-            {formatMoney(totalPending, primaryCurrency, privacyMode)}
+            {formatMoney(monthlyRecurringTotal, primaryCurrency, privacyMode)}
+            <span className="text-xs font-semibold text-white/75">/mes</span>
           </p>
-          <p className="text-xs text-white/75 mt-1">{pendingBills.length} compromisos activos</p>
+          <p className="text-xs text-white/75 mt-1">
+            {pendingBills.filter((b) => b.frequency !== 'once').length} recurrentes activos
+          </p>
         </div>
-        <div className="rb-card">
+        <div className="rb-card rb-accent-violet">
           <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
-            Fijos Mensuales
+            Solo Suscripciones (Est.)
           </p>
-          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--ink)' }}>
-            {formatMoney(monthlyRecurringCommitment, primaryCurrency, privacyMode)}
+          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: '#C49BDF' }}>
+            {formatMoney(monthlySubscriptionsTotal, primaryCurrency, privacyMode)}
+            <span className="text-xs font-semibold opacity-75">/mes</span>
           </p>
           <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-            Recibos y suscripciones
+            {subscriptionsCount} suscripción{subscriptionsCount === 1 ? '' : 'es'} · {formatMoney(monthlySubscriptionsTotal * 12, primaryCurrency, privacyMode)}/año
           </p>
         </div>
-        <div className="rb-card">
+        <div className="rb-card rb-accent-warn">
           <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
-            Costo Anual Proyectado
+            Servicios y Fijos (Est.)
+          </p>
+          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--warn)' }}>
+            {formatMoney(monthlyServicesTotal, primaryCurrency, privacyMode)}
+            <span className="text-xs font-semibold opacity-75">/mes</span>
+          </p>
+          <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
+            Alquiler, luz, agua, internet...
+          </p>
+        </div>
+        <div className="rb-card rb-accent-blue">
+          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+            Proyección Anual Total
           </p>
           <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--blue)' }}>
             {formatMoney(annualRecurringCost, primaryCurrency, privacyMode)}
           </p>
           <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-            Impacto anual de tus fijos
-          </p>
-        </div>
-        <div className="rb-card">
-          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
-            Urgentes (≤3 días)
-          </p>
-          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--warn)' }}>
-            {pendingBills.filter((b) => daysUntil(b.dueDate) <= 3).length}
-          </p>
-          <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-            Vencen hoy o muy pronto
+            {pendingBills.filter((b) => daysUntil(b.dueDate) <= 3).length} urgente(s) en ≤3 días
           </p>
         </div>
       </div>
@@ -250,9 +290,16 @@ export const BillsView: React.FC = () => {
       {/* Pending List with Tabs */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
-            Pendientes ({filteredPending.length})
-          </h3>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
+              Activos ({filteredPending.length})
+            </h3>
+            {filteredMonthlyTotal > 0 && (
+              <span className="rb-tag rb-tag-warn">
+                Estimado en esta vista: {formatMoney(filteredMonthlyTotal, primaryCurrency, privacyMode)}/mes
+              </span>
+            )}
+          </div>
           <div className="flex flex-wrap gap-1 p-1 rounded-full" style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}>
             {([
               ['all', 'Todos'],
@@ -332,12 +379,17 @@ export const BillsView: React.FC = () => {
                   )}
 
                   <div
-                    className="flex items-center justify-between pt-3"
+                    className="flex flex-wrap items-center justify-between gap-2 pt-3"
                     style={{ borderTop: '1px solid var(--line)' }}
                   >
                     <div>
                       <p className="font-num text-lg font-extrabold" style={{ color: 'var(--ink)' }}>
                         {formatMoney(bill.amount, bill.currency, privacyMode)}
+                        {bill.frequency !== 'monthly' && bill.frequency !== 'once' && (
+                          <span className="ml-1.5 text-[11px] font-semibold" style={{ color: 'var(--ink3)' }}>
+                            (≈ {formatMoney(toMonthlyEquivalent(convertCurrency(bill.amount, bill.currency, primaryCurrency, data.settings), bill.frequency), primaryCurrency, privacyMode)}/mes)
+                          </span>
+                        )}
                       </p>
                       <p className="text-[11px]" style={{ color: 'var(--ink3)' }}>
                         Cuenta: {acc?.name || 'Sin asignar'}
@@ -345,22 +397,25 @@ export const BillsView: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
+                        type="button"
                         onClick={() => openEdit(bill)}
-                        className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10"
-                        style={{ color: 'var(--ink3)' }}
+                        className="rb-btn-ghost h-9 px-3 text-xs"
+                        title="Editar gasto recurrente"
                       >
-                        <Pencil className="w-4 h-4" />
+                        <Pencil className="w-3.5 h-3.5" /> Editar
                       </button>
                       <button
+                        type="button"
                         onClick={() => {
                           if (window.confirm(`¿Eliminar "${bill.name}"?`)) deleteBill(bill.id);
                         }}
-                        className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10"
+                        className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10"
                         style={{ color: 'var(--bad)' }}
+                        title="Eliminar"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                      <button onClick={() => openPayDialog(bill)} className="rb-btn h-9 px-3.5 text-xs">
+                      <button type="button" onClick={() => openPayDialog(bill)} className="rb-btn h-9 px-3.5 text-xs">
                         <CheckCircle2 className="w-4 h-4" /> Pagar
                       </button>
                     </div>

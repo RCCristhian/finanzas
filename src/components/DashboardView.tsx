@@ -130,10 +130,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       .reduce((sum, b) => sum + toPrimary(b.amount, b.currency), 0);
   }, [upcomingBills, selectedMonth, data.settings]);
 
-  const monthlySubscriptionsTotal = useMemo(() => {
-    return data.bills
-      .filter((b) => b.status === 'pending' && b.frequency === 'monthly')
-      .reduce((sum, b) => sum + toPrimary(b.amount, b.currency), 0);
+  const { monthlyRecurringTotal, monthlyOnlySubsTotal } = useMemo(() => {
+    let all = 0;
+    let subs = 0;
+    data.bills
+      .filter((b) => b.status === 'pending' && b.frequency !== 'once')
+      .forEach((b) => {
+        const base = toPrimary(b.amount, b.currency);
+        const mEq =
+          b.frequency === 'weekly'
+            ? (base * 52) / 12
+            : b.frequency === 'biweekly'
+              ? (base * 24) / 12
+              : b.frequency === 'bimonthly'
+                ? base / 2
+                : b.frequency === 'yearly'
+                  ? base / 12
+                  : base;
+        all += mEq;
+        if (b.categoryId === 'cat_subscriptions') subs += mEq;
+      });
+    return {
+      monthlyRecurringTotal: Math.round(all * 100) / 100,
+      monthlyOnlySubsTotal: Math.round(subs * 100) / 100,
+    };
   }, [data.bills, data.settings]);
 
   const isBlankState =
@@ -594,20 +614,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="flex items-center gap-2">
               <CalendarClock className="w-4 h-4" style={{ color: 'var(--warn)' }} />
               <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
-                Próximos Pagos
+                Fijos y Suscripciones
               </h3>
             </div>
             <button onClick={() => onNavigate('bills')} className="text-xs font-semibold hover:underline" style={{ color: 'var(--ink2)' }}>
-              Ver todos →
+              Editar todos →
             </button>
           </div>
-          {monthlySubscriptionsTotal > 0 && (
-            <div
-              className="flex items-center justify-between px-3 py-2 rounded-xl mb-3 text-xs"
-              style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}
-            >
-              <span className="font-semibold">Total fijos mensuales</span>
-              <strong className="font-num">{formatMoney(monthlySubscriptionsTotal, primaryCurrency, privacyMode)}/mes</strong>
+          {monthlyRecurringTotal > 0 && (
+            <div className="grid grid-cols-2 gap-2 mb-3">
+              <div
+                className="px-3 py-2 rounded-xl text-xs"
+                style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}
+              >
+                <span className="block text-[10px] font-semibold opacity-85">Recurrentes / mes</span>
+                <strong className="font-num text-sm">{formatMoney(monthlyRecurringTotal, primaryCurrency, privacyMode)}</strong>
+              </div>
+              <div
+                className="px-3 py-2 rounded-xl text-xs"
+                style={{ background: 'rgba(196, 155, 223, 0.14)', color: '#C49BDF' }}
+              >
+                <span className="block text-[10px] font-semibold opacity-85">Suscripciones / mes</span>
+                <strong className="font-num text-sm">{formatMoney(monthlyOnlySubsTotal, primaryCurrency, privacyMode)}</strong>
+              </div>
             </div>
           )}
           {upcomingBills.length === 0 ? (
