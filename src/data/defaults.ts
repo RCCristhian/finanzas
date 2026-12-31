@@ -1,0 +1,305 @@
+import { Account, Category, FinanceData } from '../types';
+import { getTodayISO, shiftMonth, getCurrentMonthKey } from '../utils/format';
+
+export const DEFAULT_CATEGORIES: Category[] = [
+  // Gastos - Necesidades
+  { id: 'cat_food', name: 'Alimentación / Mercado', type: 'expense', icon: '🛒', color: '#10b981', bucket: 'needs' },
+  { id: 'cat_housing', name: 'Vivienda / Alquiler', type: 'expense', icon: '🏠', color: '#3b82f6', bucket: 'needs' },
+  { id: 'cat_utilities', name: 'Servicios (Luz, Agua, Internet)', type: 'expense', icon: '⚡', color: '#f59e0b', bucket: 'needs' },
+  { id: 'cat_transport', name: 'Transporte / Combustible', type: 'expense', icon: '🚗', color: '#06b6d4', bucket: 'needs' },
+  { id: 'cat_health', name: 'Salud / Farmacia', type: 'expense', icon: '🩺', color: '#ef4444', bucket: 'needs' },
+  { id: 'cat_education', name: 'Educación / Cursos', type: 'expense', icon: '🎓', color: '#8b5cf6', bucket: 'needs' },
+  { id: 'cat_telecom', name: 'Celular / Telefonía', type: 'expense', icon: '📱', color: '#14b8a6', bucket: 'needs' },
+  { id: 'cat_debt', name: 'Pago de Deudas / Cuotas', type: 'expense', icon: '🏦', color: '#f43f5e', bucket: 'needs' },
+
+  // Gastos - Deseos
+  { id: 'cat_dining', name: 'Restaurantes / Delivery', type: 'expense', icon: '🍔', color: '#f97316', bucket: 'wants' },
+  { id: 'cat_entertainment', name: 'Entretenimiento / Salidas', type: 'expense', icon: '🎬', color: '#ec4899', bucket: 'wants' },
+  { id: 'cat_subscriptions', name: 'Suscripciones / Streaming', type: 'expense', icon: '📺', color: '#a855f7', bucket: 'wants' },
+  { id: 'cat_shopping', name: 'Compras / Ropa / Tech', type: 'expense', icon: '🛍️', color: '#e11d48', bucket: 'wants' },
+  { id: 'cat_personal', name: 'Cuidado Personal / Gym', type: 'expense', icon: '💪', color: '#84cc16', bucket: 'wants' },
+  { id: 'cat_pets', name: 'Mascotas', type: 'expense', icon: '🐾', color: '#eab308', bucket: 'wants' },
+  { id: 'cat_gifts', name: 'Regalos / Familia', type: 'expense', icon: '🎁', color: '#d946ef', bucket: 'wants' },
+  { id: 'cat_other_exp', name: 'Otros Gastos', type: 'expense', icon: '📦', color: '#64748b', bucket: 'wants' },
+
+  // Ahorro / Inversión (como categoría de egreso si se registra)
+  { id: 'cat_savings_exp', name: 'Ahorro / Inversión', type: 'expense', icon: '💰', color: '#22c55e', bucket: 'savings' },
+
+  // Ingresos
+  { id: 'cat_salary', name: 'Sueldo / Quincena', type: 'income', icon: '💼', color: '#10b981' },
+  { id: 'cat_bonus', name: 'Gratificación / Bono / CTS', type: 'income', icon: '🎉', color: '#06b6d4' },
+  { id: 'cat_freelance', name: 'Freelance / Proyectos', type: 'income', icon: '💻', color: '#8b5cf6' },
+  { id: 'cat_business', name: 'Negocio / Ventas', type: 'income', icon: '🏪', color: '#f59e0b' },
+  { id: 'cat_invest_inc', name: 'Intereses / Inversiones', type: 'income', icon: '📈', color: '#22c55e' },
+  { id: 'cat_refund', name: 'Reembolso / Cobro', type: 'income', icon: '🔄', color: '#3b82f6' },
+  { id: 'cat_other_inc', name: 'Otros Ingresos', type: 'income', icon: '✨', color: '#14b8a6' },
+];
+
+export const DEFAULT_ACCOUNTS: Account[] = [
+  {
+    id: 'acc_cash',
+    name: 'Efectivo',
+    type: 'cash',
+    currency: 'PEN',
+    balance: 0,
+    color: '#10b981',
+    icon: '💵',
+    includeInNetWorth: true,
+  },
+  {
+    id: 'acc_bank_main',
+    name: 'Cuenta Sueldo (Banco)',
+    type: 'bank',
+    currency: 'PEN',
+    balance: 0,
+    color: '#3b82f6',
+    icon: '🏦',
+    includeInNetWorth: true,
+  },
+  {
+    id: 'acc_wallet',
+    name: 'Yape / Plin',
+    type: 'wallet',
+    currency: 'PEN',
+    balance: 0,
+    color: '#8b5cf6',
+    icon: '📱',
+    includeInNetWorth: true,
+  },
+  {
+    id: 'acc_savings_usd',
+    name: 'Ahorros en Dólares',
+    type: 'savings',
+    currency: 'USD',
+    balance: 0,
+    color: '#06b6d4',
+    icon: '💎',
+    includeInNetWorth: true,
+  },
+];
+
+export function createInitialData(): FinanceData {
+  return {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    accounts: DEFAULT_ACCOUNTS,
+    categories: DEFAULT_CATEGORIES,
+    transactions: [],
+    bills: [],
+    incomeSources: [],
+    budgets: [],
+    debts: [],
+    goals: [],
+    settings: {
+      primaryCurrency: 'PEN',
+      ratesPerUsd: {
+        USD: 1,
+        PEN: 3.75,
+        COP: 4200,
+        MXN: 19.5,
+        EUR: 0.92,
+      },
+      theme: 'dark',
+      privacyMode: false,
+      pinCode: null,
+      userName: 'Mi Patrimonio',
+      dismissedWelcome: false,
+    },
+  };
+}
+
+export function createDemoData(): FinanceData {
+  const curMonth = getCurrentMonthKey();
+  const prev1 = shiftMonth(curMonth, -1);
+  const prev2 = shiftMonth(curMonth, -2);
+  const today = getTodayISO();
+
+  const d = (month: string, day: number) => `${month}-${String(Math.min(day, 28)).padStart(2, '0')}`;
+
+  return {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    accounts: [
+      { id: 'acc_cash', name: 'Efectivo', type: 'cash', currency: 'PEN', balance: 420.5, color: '#10b981', icon: '💵', includeInNetWorth: true },
+      { id: 'acc_bank_main', name: 'BCP Cuenta Sueldo', type: 'bank', currency: 'PEN', balance: 4850.0, color: '#3b82f6', icon: '🏦', includeInNetWorth: true },
+      { id: 'acc_wallet', name: 'Yape / Plin', type: 'wallet', currency: 'PEN', balance: 635.2, color: '#8b5cf6', icon: '📱', includeInNetWorth: true },
+      { id: 'acc_savings_usd', name: 'Interbank Ahorro USD', type: 'savings', currency: 'USD', balance: 1250.0, color: '#06b6d4', icon: '💎', includeInNetWorth: true },
+      {
+        id: 'acc_tc_1',
+        name: 'Visa Signature',
+        type: 'credit_card',
+        currency: 'PEN',
+        balance: 980.0,
+        creditLimit: 6000,
+        closingDay: 18,
+        dueDay: 5,
+        color: '#f43f5e',
+        icon: '💳',
+        includeInNetWorth: true,
+      },
+    ],
+    categories: DEFAULT_CATEGORIES,
+    transactions: [
+      // Mes actual
+      { id: 'tx_1', type: 'income', amount: 2400, currency: 'PEN', categoryId: 'cat_salary', accountId: 'acc_bank_main', description: 'Sueldo Quincena 1', date: d(curMonth, 1), createdAt: new Date().toISOString() },
+      { id: 'tx_2', type: 'income', amount: 2400, currency: 'PEN', categoryId: 'cat_salary', accountId: 'acc_bank_main', description: 'Sueldo Quincena 2', date: d(curMonth, 15), createdAt: new Date().toISOString() },
+      { id: 'tx_3', type: 'income', amount: 850, currency: 'PEN', categoryId: 'cat_freelance', accountId: 'acc_wallet', description: 'Proyecto diseño web freelance', date: d(curMonth, 12), createdAt: new Date().toISOString() },
+      { id: 'tx_4', type: 'expense', amount: 1350, currency: 'PEN', categoryId: 'cat_housing', accountId: 'acc_bank_main', description: 'Alquiler departamento', date: d(curMonth, 3), createdAt: new Date().toISOString() },
+      { id: 'tx_5', type: 'expense', amount: 420.8, currency: 'PEN', categoryId: 'cat_food', accountId: 'acc_tc_1', description: 'Supermercado mensual', date: d(curMonth, 6), createdAt: new Date().toISOString() },
+      { id: 'tx_6', type: 'expense', amount: 168.5, currency: 'PEN', categoryId: 'cat_utilities', accountId: 'acc_bank_main', description: 'Recibo de Luz + Agua', date: d(curMonth, 9), createdAt: new Date().toISOString() },
+      { id: 'tx_7', type: 'expense', amount: 129.0, currency: 'PEN', categoryId: 'cat_utilities', accountId: 'acc_bank_main', description: 'Internet Fibra Óptica', date: d(curMonth, 10), createdAt: new Date().toISOString() },
+      { id: 'tx_8', type: 'expense', amount: 185.0, currency: 'PEN', categoryId: 'cat_dining', accountId: 'acc_wallet', description: 'Almuerzos y salidas semana', date: d(curMonth, 14), createdAt: new Date().toISOString() },
+      { id: 'tx_9', type: 'expense', amount: 210.0, currency: 'PEN', categoryId: 'cat_transport', accountId: 'acc_cash', description: 'Gasolina y movilidad', date: d(curMonth, 17), createdAt: new Date().toISOString() },
+      { id: 'tx_10', type: 'expense', amount: 89.9, currency: 'PEN', categoryId: 'cat_subscriptions', accountId: 'acc_tc_1', description: 'Netflix + Spotify + iCloud', date: d(curMonth, 19), createdAt: new Date().toISOString() },
+      { id: 'tx_11', type: 'expense', amount: 340.0, currency: 'PEN', categoryId: 'cat_shopping', accountId: 'acc_tc_1', description: 'Zapatillas y accesorios', date: d(curMonth, 21), createdAt: new Date().toISOString() },
+      // Mes anterior
+      { id: 'tx_p1', type: 'income', amount: 4800, currency: 'PEN', categoryId: 'cat_salary', accountId: 'acc_bank_main', description: 'Sueldo mensual neto', date: d(prev1, 15), createdAt: new Date().toISOString() },
+      { id: 'tx_p2', type: 'expense', amount: 1350, currency: 'PEN', categoryId: 'cat_housing', accountId: 'acc_bank_main', description: 'Alquiler departamento', date: d(prev1, 3), createdAt: new Date().toISOString() },
+      { id: 'tx_p3', type: 'expense', amount: 890, currency: 'PEN', categoryId: 'cat_food', accountId: 'acc_tc_1', description: 'Compras supermercado y mercado', date: d(prev1, 11), createdAt: new Date().toISOString() },
+      { id: 'tx_p4', type: 'expense', amount: 320, currency: 'PEN', categoryId: 'cat_utilities', accountId: 'acc_bank_main', description: 'Servicios básicos', date: d(prev1, 14), createdAt: new Date().toISOString() },
+      { id: 'tx_p5', type: 'expense', amount: 480, currency: 'PEN', categoryId: 'cat_entertainment', accountId: 'acc_wallet', description: 'Salidas y viajes fin de semana', date: d(prev1, 22), createdAt: new Date().toISOString() },
+      // Hace 2 meses
+      { id: 'tx_p6', type: 'income', amount: 4650, currency: 'PEN', categoryId: 'cat_salary', accountId: 'acc_bank_main', description: 'Sueldo mensual neto', date: d(prev2, 15), createdAt: new Date().toISOString() },
+      { id: 'tx_p7', type: 'expense', amount: 1350, currency: 'PEN', categoryId: 'cat_housing', accountId: 'acc_bank_main', description: 'Alquiler departamento', date: d(prev2, 3), createdAt: new Date().toISOString() },
+      { id: 'tx_p8', type: 'expense', amount: 1450, currency: 'PEN', categoryId: 'cat_food', accountId: 'acc_bank_main', description: 'Alimentación y gastos varios', date: d(prev2, 18), createdAt: new Date().toISOString() },
+    ],
+    bills: [
+      {
+        id: 'bill_1',
+        name: 'Plan Celular Postpago',
+        amount: 69.9,
+        currency: 'PEN',
+        categoryId: 'cat_telecom',
+        accountId: 'acc_bank_main',
+        dueDate: today,
+        frequency: 'monthly',
+        status: 'pending',
+        notes: 'Pago en app del operador',
+        paidHistory: [],
+      },
+      {
+        id: 'bill_2',
+        name: 'Gimnasio Mensual',
+        amount: 140.0,
+        currency: 'PEN',
+        categoryId: 'cat_personal',
+        accountId: 'acc_tc_1',
+        dueDate: d(curMonth, 28),
+        frequency: 'monthly',
+        status: 'pending',
+        paidHistory: [],
+      },
+      {
+        id: 'bill_3',
+        name: 'Cuota Tarjeta Visa (Mínimo/Total)',
+        amount: 980.0,
+        currency: 'PEN',
+        categoryId: 'cat_debt',
+        accountId: 'acc_bank_main',
+        dueDate: d(shiftMonth(curMonth, 1), 5),
+        frequency: 'monthly',
+        status: 'pending',
+        paidHistory: [],
+      },
+    ],
+    incomeSources: [
+      {
+        id: 'inc_1',
+        name: 'Sueldo Principal (Quincenal)',
+        amount: 2400,
+        currency: 'PEN',
+        categoryId: 'cat_salary',
+        accountId: 'acc_bank_main',
+        frequency: 'biweekly',
+        payDays: [15, 30],
+        active: true,
+        notes: 'Sueldo neto después de descuentos',
+        lastReceivedDate: d(curMonth, 15),
+      },
+      {
+        id: 'inc_2',
+        name: 'Proyectos Freelance Mensual',
+        amount: 850,
+        currency: 'PEN',
+        categoryId: 'cat_freelance',
+        accountId: 'acc_wallet',
+        frequency: 'monthly',
+        payDays: [12],
+        active: true,
+        lastReceivedDate: d(curMonth, 12),
+      },
+    ],
+    budgets: [
+      { id: 'bud_1', categoryId: 'cat_food', limit: 900, currency: 'PEN' },
+      { id: 'bud_2', categoryId: 'cat_housing', limit: 1400, currency: 'PEN' },
+      { id: 'bud_3', categoryId: 'cat_utilities', limit: 350, currency: 'PEN' },
+      { id: 'bud_4', categoryId: 'cat_dining', limit: 300, currency: 'PEN' },
+      { id: 'bud_5', categoryId: 'cat_transport', limit: 300, currency: 'PEN' },
+      { id: 'bud_6', categoryId: 'cat_shopping', limit: 400, currency: 'PEN' },
+    ],
+    debts: [
+      {
+        id: 'debt_1',
+        direction: 'i_owe',
+        name: 'Cuotas Laptop MacBook',
+        personOrEntity: 'BCP Cuotas sin intereses',
+        totalAmount: 4200,
+        paidAmount: 2100,
+        currency: 'PEN',
+        monthlyInstallment: 350,
+        dueDate: d(shiftMonth(curMonth, 6), 5),
+        notes: '6 cuotas restantes de 12',
+        payments: [],
+      },
+      {
+        id: 'debt_2',
+        direction: 'owed_to_me',
+        name: 'Préstamo cena grupal / entradas',
+        personOrEntity: 'Carlos M.',
+        totalAmount: 240,
+        paidAmount: 100,
+        currency: 'PEN',
+        dueDate: d(shiftMonth(curMonth, 1), 15),
+        notes: 'Quedó en yapear el saldo a fin de mes',
+        payments: [],
+      },
+    ],
+    goals: [
+      {
+        id: 'goal_1',
+        name: 'Fondo de Emergencia (6 meses)',
+        targetAmount: 15000,
+        currentAmount: 7850,
+        currency: 'PEN',
+        deadline: d(shiftMonth(curMonth, 10), 1),
+        color: '#10b981',
+        icon: '🛡️',
+      },
+      {
+        id: 'goal_2',
+        name: 'Viaje de Vacaciones',
+        targetAmount: 4500,
+        currentAmount: 1900,
+        currency: 'PEN',
+        deadline: d(shiftMonth(curMonth, 6), 15),
+        color: '#3b82f6',
+        icon: '✈️',
+      },
+    ],
+    settings: {
+      primaryCurrency: 'PEN',
+      ratesPerUsd: {
+        USD: 1,
+        PEN: 3.75,
+        COP: 4200,
+        MXN: 19.5,
+        EUR: 0.92,
+      },
+      theme: 'dark',
+      privacyMode: false,
+      pinCode: null,
+      userName: 'Cristhian',
+      dismissedWelcome: true,
+    },
+  };
+}
