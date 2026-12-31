@@ -1,9 +1,19 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, CheckCircle2, CalendarClock, Repeat, Pencil, Trash2, RotateCcw, CreditCard } from 'lucide-react';
+import { Plus, CalendarClock, Pencil, Trash2, RotateCcw } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { Modal } from './Modal';
+import { MonthlySummaryCard } from './MonthlySummaryCard';
+import { PayBillModal } from './PayBillModal';
 import { Bill, BillFrequency, Currency } from '../types';
-import { convertCurrency, daysUntil, formatFullDate, formatMoney, getTodayISO, shiftMonth } from '../utils/format';
+import { convertCurrency, daysUntil, formatFullDate, formatMoney, formatShortDate, getTodayISO } from '../utils/format';
+import {
+  forecastMonths,
+  groupOf,
+  GROUPS,
+  isInstallmentBill,
+  summarizeMonthly,
+  toMonthlyEquivalent,
+} from '../utils/recurring';
 
 const FREQ_LABELS: Record<BillFrequency, string> = {
   once: 'Pago único',
@@ -31,23 +41,6 @@ const QUICK_BILL_PRESETS: Array<{ label: string; icon: string; categoryId: strin
   { label: 'Gimnasio', icon: '💪', categoryId: 'cat_personal', currency: 'PEN' },
 ];
 
-const toMonthlyEquivalent = (amount: number, frequency: BillFrequency): number => {
-  if (frequency === 'weekly') return (amount * 52) / 12;
-  if (frequency === 'biweekly') return (amount * 24) / 12;
-  if (frequency === 'monthly') return amount;
-  if (frequency === 'bimonthly') return amount / 2;
-  if (frequency === 'yearly') return amount / 12;
-  return 0;
-};
-
-type BillTabFilter = 'all' | 'subscriptions' | 'installments' | 'fixed' | 'once';
-
-const monthDiff = (fromYm: string, toYm: string): number => {
-  const [y1, m1] = fromYm.split('-').map(Number);
-  const [y2, m2] = toYm.split('-').map(Number);
-  return (y2 - y1) * 12 + (m2 - m1);
-};
-
 const shortMonthLabel = (ym: string): string => {
   const [y, m] = ym.split('-').map(Number);
   const lbl = new Date(y, (m || 1) - 1, 1).toLocaleDateString('es-PE', { month: 'short', year: '2-digit' });
@@ -55,16 +48,12 @@ const shortMonthLabel = (ym: string): string => {
 };
 
 export const BillsView: React.FC = () => {
-  const { data, saveBill, deleteBill, payBill, unmarkBillPaid } = useFinance();
+  const { data, saveBill, deleteBill, unmarkBillPaid } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [billFilter, setBillFilter] = useState<BillTabFilter>('all');
   const [editing, setEditing] = useState<Bill | null>(null);
   const [payingBill, setPayingBill] = useState<Bill | null>(null);
-  const [payAmount, setPayAmount] = useState('');
-  const [payAccountId, setPayAccountId] = useState('');
-  const [payDate, setPayDate] = useState(getTodayISO());
 
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -132,13 +121,6 @@ export const BillsView: React.FC = () => {
     setModalOpen(true);
   };
 
-  const openPayDialog = (bill: Bill) => {
-    setPayingBill(bill);
-    setPayAmount(String(bill.amount));
-    setPayAccountId(bill.accountId || data.accounts[0]?.id || '');
-    setPayDate(getTodayISO());
-  };
-
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     const num = parseFloat(amount);
@@ -163,136 +145,135 @@ export const BillsView: React.FC = () => {
     setModalOpen(false);
   };
 
-  const handleConfirmPay = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!payingBill) return;
-    const num = parseFloat(payAmount);
-    if (!num || num <= 0) return;
-    payBill(payingBill.id, num, payAccountId, payDate);
-    setPayingBill(null);
-  };
-
   const pendingBills = useMemo(
     () => data.bills.filter((b) => b.status === 'pending').sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
     [data.bills]
   );
 
-  const isBillInstallment = (b: Bill) => typeof b.remainingInstallments === 'number' && b.remainingInstallments > 0;
+  const summary = useMemo(() => summarizeMonthly(data.bills, data.settings), [data.bills, data.settings]);
+  const forecast = useMemo(() => forecastMonths(data.bills, data.settings), [data.bills, data.settings]);
+  const forecastMax = Math.max(1, ...forecast.map((m) => m.total));
 
-  const filteredPending = useMemo(() => {
-    return pendingBills.filter((b) => {
-      if (billFilter === 'all') return true;
-      if (billFilter === 'installments') return isBillInstallment(b);
-      if (billFilter === 'subscriptions') return !isBillInstallment(b) && b.categoryId === 'cat_subscriptions';
-      if (billFilter === 'once') return !isBillInstallment(b) && b.frequency === 'once';
-      return !isBillInstallment(b) && b.frequency !== 'once' && b.categoryId !== 'cat_subscriptions';
-    });
-  }, [pendingBills, billFilter]);
+  const oncePending = pendingBills.filter((b) => b.frequency === 'once' && !isInstallmentBill(b));
+  const sections = [
+    ...GROUPS.map((g) => ({
+      ...g,
+      bills: pendingBills.filter((b) => !oncePending.includes(b) && groupOf(b) === g.id),
+      total: summary.amount[g.id],
+    })),
+    ...(oncePending.length > 0
+      ? [
+          {
+            id: 'once' as const,
+            label: 'Pagos únicos',
+            color: 'var(--ok)',
+            bills: oncePending,
+            total: oncePending.reduce(
+              (sum, b) => sum + convertCurrency(b.amount, b.currency, primaryCurrency, data.settings),
+              0
+            ),
+          },
+        ]
+      : []),
+  ];
 
-  const {
-    monthlyRecurringTotal,
-    monthlySubscriptionsTotal,
-    monthlyInstallmentsTotal,
-    totalInstallmentsDebtLeft,
-    installmentsCount,
-    monthlyServicesTotal,
-    filteredMonthlyTotal,
-    subscriptionsCount,
-    sixMonthForecast,
-  } = useMemo(() => {
-    let allMonthly = 0;
-    let subsMonthly = 0;
-    let instMonthly = 0;
-    let instDebtLeft = 0;
-    let instCount = 0;
-    let servicesMonthly = 0;
-    let subsCount = 0;
-    let filteredMonthly = 0;
+  const renderBill = (bill: Bill) => {
+    const cat = data.categories.find((c) => c.id === bill.categoryId);
+    const days = daysUntil(bill.dueDate);
+    const left = bill.remainingInstallments || 0;
+    const total = Math.max(left, bill.totalInstallments || left);
+    const when =
+      days < 0
+        ? `Venció hace ${Math.abs(days)} ${days === -1 ? 'día' : 'días'}`
+        : days === 0
+          ? 'Vence hoy'
+          : days === 1
+            ? 'Vence mañana'
+            : `${formatShortDate(bill.dueDate)}, en ${days} días`;
+    return (
+      <li key={bill.id} className="px-5 py-4" style={{ borderColor: 'var(--line)' }}>
+        <div className="flex items-start gap-3">
+          <span className="text-xl leading-6 shrink-0" aria-hidden="true">
+            {cat?.icon || '🧾'}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h4 className="text-[15px] font-bold leading-6 break-words" style={{ color: 'var(--ink)' }}>
+              {bill.name}
+            </h4>
+            <p className="text-xs mt-0.5" style={{ color: days < 0 ? 'var(--bad)' : days <= 3 ? 'var(--warn)' : 'var(--ink2)' }}>
+              {when}
+            </p>
+          </div>
+          <div className="text-right shrink-0">
+            <p className="font-num text-[17px] leading-6 font-extrabold" style={{ color: 'var(--ink)' }}>
+              {formatMoney(bill.amount, bill.currency, privacyMode)}
+            </p>
+            {bill.frequency !== 'monthly' && (
+              <p className="text-xs mt-0.5" style={{ color: 'var(--ink2)' }}>
+                {FREQ_LABELS[bill.frequency]}
+                {bill.frequency !== 'once' &&
+                  `, ${formatMoney(
+                    toMonthlyEquivalent(
+                      convertCurrency(bill.amount, bill.currency, primaryCurrency, data.settings),
+                      bill.frequency
+                    ),
+                    primaryCurrency,
+                    privacyMode
+                  )} al mes`}
+              </p>
+            )}
+          </div>
+        </div>
 
-    pendingBills.forEach((b) => {
-      const base = convertCurrency(b.amount, b.currency, primaryCurrency, data.settings);
-      const mEq = toMonthlyEquivalent(base, b.frequency);
-      allMonthly += mEq;
-      if (isBillInstallment(b)) {
-        instMonthly += mEq;
-        instDebtLeft += base * (b.remainingInstallments || 0);
-        instCount += 1;
-      } else if (b.categoryId === 'cat_subscriptions') {
-        subsMonthly += mEq;
-        subsCount += 1;
-      } else if (b.frequency !== 'once') {
-        servicesMonthly += mEq;
-      }
-    });
+        {isInstallmentBill(bill) && (
+          <div className="mt-3">
+            <div className="flex gap-1" aria-hidden="true">
+              {Array.from({ length: Math.min(total, 36) }, (_, i) => (
+                <span
+                  key={i}
+                  className="h-1.5 flex-1 rounded-[2px]"
+                  style={{ background: i < total - left ? 'var(--blue)' : 'var(--glass3)' }}
+                />
+              ))}
+            </div>
+            <p className="flex justify-between gap-2 text-xs mt-1.5" style={{ color: 'var(--ink2)' }}>
+              <span>
+                {left === 1 ? 'Falta 1 cuota' : `Faltan ${left} cuotas`}
+                {total > left ? ` de ${total}` : ''}
+              </span>
+              <span>Por pagar {formatMoney(bill.amount * left, bill.currency, privacyMode)}</span>
+            </p>
+          </div>
+        )}
 
-    filteredPending.forEach((b) => {
-      const base = convertCurrency(b.amount, b.currency, primaryCurrency, data.settings);
-      filteredMonthly += toMonthlyEquivalent(base, b.frequency);
-    });
+        {bill.notes && (
+          <p className="text-xs mt-2" style={{ color: 'var(--ink2)' }}>
+            {bill.notes}
+          </p>
+        )}
 
-    // Build exact 6-month forecast starting from earliest upcoming billing month (or current month)
-    const todayYm = getTodayISO().slice(0, 7);
-    const earliestPendingYm = pendingBills.length > 0 ? pendingBills[0].dueDate.slice(0, 7) : todayYm;
-    const startYm = earliestPendingYm > todayYm ? earliestPendingYm : todayYm;
-
-    const forecast = Array.from({ length: 6 }, (_, idx) => {
-      const ym = shiftMonth(startYm, idx);
-      let fixedAmt = 0;
-      let cuotasAmt = 0;
-      let activeCuotas = 0;
-      const finishingNames: string[] = [];
-
-      pendingBills.forEach((b) => {
-        if (b.frequency === 'once') return;
-        const base = convertCurrency(b.amount, b.currency, primaryCurrency, data.settings);
-        const billStartYm = b.dueDate.slice(0, 7);
-        const diff = monthDiff(billStartYm, ym);
-
-        if (isBillInstallment(b)) {
-          const rem = b.remainingInstallments || 0;
-          if (diff >= 0 && diff < rem) {
-            cuotasAmt += base;
-            activeCuotas += 1;
-            if (diff === rem - 1) finishingNames.push(b.name);
-          }
-        } else {
-          // Permanent recurring bill (subscriptions, utilities, etc.)
-          if (b.frequency === 'yearly') {
-            if (diff >= 0 && diff % 12 === 0) fixedAmt += base;
-          } else if (b.frequency === 'bimonthly') {
-            if (diff >= 0 && diff % 2 === 0) fixedAmt += base;
-          } else {
-            fixedAmt += toMonthlyEquivalent(base, b.frequency);
-          }
-        }
-      });
-
-      const total = Math.round((fixedAmt + cuotasAmt) * 100) / 100;
-      return {
-        ym,
-        label: shortMonthLabel(ym),
-        total,
-        fixedAmt: Math.round(fixedAmt * 100) / 100,
-        cuotasAmt: Math.round(cuotasAmt * 100) / 100,
-        activeCuotas,
-        finishingNames,
-      };
-    });
-
-    return {
-      monthlyRecurringTotal: Math.round(allMonthly * 100) / 100,
-      monthlySubscriptionsTotal: Math.round(subsMonthly * 100) / 100,
-      monthlyInstallmentsTotal: Math.round(instMonthly * 100) / 100,
-      totalInstallmentsDebtLeft: Math.round(instDebtLeft * 100) / 100,
-      installmentsCount: instCount,
-      monthlyServicesTotal: Math.round(servicesMonthly * 100) / 100,
-      filteredMonthlyTotal: Math.round(filteredMonthly * 100) / 100,
-      subscriptionsCount: subsCount,
-      sixMonthForecast: forecast,
-    };
-  }, [pendingBills, filteredPending, primaryCurrency, data.settings]);
-
-  const maxForecastVal = Math.max(1, ...sixMonthForecast.map((f) => f.total));
+        <div className="flex items-center gap-1 mt-3">
+          <button type="button" onClick={() => setPayingBill(bill)} className="rb-btn-ghost flex-1 h-9">
+            Pagar
+          </button>
+          <button type="button" onClick={() => openEdit(bill)} className="rb-icon-btn" aria-label={`Editar ${bill.name}`} title="Editar">
+            <Pencil className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm(`¿Eliminar "${bill.name}"?`)) deleteBill(bill.id);
+            }}
+            className="rb-icon-btn"
+            aria-label={`Eliminar ${bill.name}`}
+            title="Eliminar"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </li>
+    );
+  };
 
   const paidOnceBills = useMemo(
     () => data.bills.filter((b) => b.status === 'paid').sort((a, b) => b.dueDate.localeCompare(a.dueDate)),
@@ -300,338 +281,108 @@ export const BillsView: React.FC = () => {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight" style={{ color: 'var(--ink)' }}>
-            Gastos Fijos, Suscripciones y Cuotas
-          </h1>
-          <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--ink3)' }}>
-            Controla suscripciones, recibos y compras en cuotas (MercadoLibre, tarjeta) con proyección exacta mes a mes
-          </p>
-        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight" style={{ color: 'var(--ink)' }}>
+          Fijos, suscripciones y cuotas
+        </h1>
         <button onClick={openNew} className="rb-btn">
-          <Plus className="w-4 h-4" /> Nuevo Recurrente / Cuota
+          <Plus className="w-4 h-4" /> Agregar gasto
         </button>
       </div>
 
-      {/* KPIs — Accurate Monthly Prorated Breakdown */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rb-card-hi">
-          <p className="text-xs font-medium text-white/80">Estimado Próximo Mes ({sixMonthForecast[0]?.label})</p>
-          <p className="font-num text-2xl font-extrabold text-white mt-2">
-            {formatMoney(sixMonthForecast[0]?.total ?? monthlyRecurringTotal, primaryCurrency, privacyMode)}
-          </p>
-          <p className="text-xs text-white/75 mt-1">
-            {pendingBills.filter((b) => b.frequency !== 'once').length} compromisos activos
-          </p>
-        </div>
-        <div className="rb-card rb-accent-violet">
-          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
-            Solo Suscripciones
-          </p>
-          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: '#C49BDF' }}>
-            {formatMoney(monthlySubscriptionsTotal, primaryCurrency, privacyMode)}
-            <span className="text-xs font-semibold opacity-75">/mes</span>
-          </p>
-          <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-            {subscriptionsCount} suscripción{subscriptionsCount === 1 ? '' : 'es'} · {formatMoney(monthlySubscriptionsTotal * 12, primaryCurrency, privacyMode)}/año
-          </p>
-        </div>
-        <div className="rb-card rb-accent-blue">
-          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
-            Compras en Cuotas
-          </p>
-          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--blue)' }}>
-            {formatMoney(monthlyInstallmentsTotal, primaryCurrency, privacyMode)}
-            <span className="text-xs font-semibold opacity-75">/mes</span>
-          </p>
-          <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-            {installmentsCount > 0
-              ? `${installmentsCount} activa(s) · Restan ${formatMoney(totalInstallmentsDebtLeft, primaryCurrency, privacyMode)}`
-              : 'Sin compras en cuotas activas'}
-          </p>
-        </div>
-        <div className="rb-card rb-accent-warn">
-          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
-            Servicios y Fijos
-          </p>
-          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--warn)' }}>
-            {formatMoney(monthlyServicesTotal, primaryCurrency, privacyMode)}
-            <span className="text-xs font-semibold opacity-75">/mes</span>
-          </p>
-          <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-            Celular, internet, luz, alquiler...
-          </p>
-        </div>
+      <MonthlySummaryCard summary={summary} />
+
+      {/* Agregar con un toque */}
+      <div className="flex gap-2 overflow-x-auto rb-scroll-hide -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
+        {QUICK_BILL_PRESETS.map((p) => (
+          <button key={p.label} type="button" onClick={() => openNewPreset(p)} className="rb-btn-ghost h-9 px-3.5 text-xs shrink-0">
+            <span aria-hidden="true">{p.icon}</span>
+            {p.label}
+          </button>
+        ))}
       </div>
 
-      {/* 6-MONTH EXACT RECURRING FORECAST (Automatically drops finished installments!) */}
-      {pendingBills.some((b) => b.frequency !== 'once') && (
-        <div className="rb-box p-5 space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
-                Proyección de Gasto Mensual (Próximos 6 Meses)
-              </h3>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--ink3)' }}>
-                Solo suma los fijos y cuotas que corresponden a cada mes — verás cuánto baja tu gasto cuando terminen tus cuotas
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-            {sixMonthForecast.map((m, idx) => {
-              const barPct = Math.max(10, Math.round((m.total / maxForecastVal) * 100));
-              const fixedPct = m.total > 0 ? Math.round((m.fixedAmt / m.total) * 100) : 100;
-              return (
-                <div
-                  key={m.ym}
-                  className="p-3.5 rounded-2xl flex flex-col justify-between gap-2.5"
-                  style={{
-                    background: idx === 0 ? 'rgba(181, 18, 44, 0.10)' : 'var(--surface-2)',
-                    border: idx === 0 ? '1px solid rgba(224, 53, 79, 0.35)' : '1px solid var(--line)',
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-bold" style={{ color: idx === 0 ? 'var(--hanko-hi)' : 'var(--ink2)' }}>
-                      {m.label}
-                    </span>
-                    {m.activeCuotas > 0 && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full" style={{ background: 'var(--blue-bg)', color: 'var(--blue)' }}>
-                        {m.activeCuotas}c
-                      </span>
-                    )}
-                  </div>
-                  <p className="font-num text-base font-extrabold" style={{ color: 'var(--ink)' }}>
-                    {formatMoney(m.total, primaryCurrency, privacyMode)}
-                  </p>
-                  <div className="w-full h-1.5 rounded-full overflow-hidden flex" style={{ background: 'rgba(255,255,255,0.08)' }}>
-                    <div style={{ width: `${Math.round((barPct * fixedPct) / 100)}%`, background: 'var(--warn)' }} />
-                    {m.cuotasAmt > 0 && (
-                      <div style={{ width: `${Math.max(4, barPct - Math.round((barPct * fixedPct) / 100))}%`, background: 'var(--blue)' }} />
-                    )}
-                  </div>
-                  <div className="text-[10px] leading-snug" style={{ color: 'var(--ink3)' }}>
-                    {m.cuotasAmt > 0 ? (
-                      <>
-                        <span>Fijos {formatMoney(m.fixedAmt, primaryCurrency, privacyMode)}</span>
-                        <span className="block" style={{ color: 'var(--blue)' }}>
-                          Cuotas {formatMoney(m.cuotasAmt, primaryCurrency, privacyMode)}
-                        </span>
-                      </>
-                    ) : (
-                      <span>Solo fijos / susc.</span>
-                    )}
-                    {m.finishingNames.length > 0 && (
-                      <span className="block font-bold mt-0.5 truncate" style={{ color: 'var(--ok)' }} title={m.finishingNames.join(', ')}>
-                        ✓ Termina: {m.finishingNames[0]}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Quick 1-click Subscriptions & Services Strip */}
-      <div className="rb-box p-4 space-y-2.5">
-        <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
-          Agregar rápido en 1 clic
-        </p>
-        <div className="flex flex-wrap gap-1.5">
-          {QUICK_BILL_PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={() => openNewPreset(p)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors hover:bg-white/10"
-              style={{ background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--ink)' }}
-            >
-              <span>{p.icon}</span>
-              <span>{p.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Pending List with Tabs */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
-              Activos ({filteredPending.length})
-            </h3>
-            {filteredMonthlyTotal > 0 && (
-              <span className="rb-tag rb-tag-warn">
-                Estimado en esta vista: {formatMoney(filteredMonthlyTotal, primaryCurrency, privacyMode)}/mes
-              </span>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1 p-1 rounded-full" style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}>
-            {([
-              ['all', 'Todos'],
-              ['subscriptions', 'Suscripciones'],
-              ['installments', 'Cuotas'],
-              ['fixed', 'Servicios / Fijos'],
-              ['once', 'Únicos'],
-            ] as Array<[BillTabFilter, string]>).map(([id, label]) => (
-              <button
-                key={id}
-                onClick={() => setBillFilter(id)}
-                className="px-3 py-1 rounded-full text-[11px] font-bold transition-colors"
-                style={billFilter === id ? { background: 'var(--hanko)', color: '#fff' } : { color: 'var(--ink2)' }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {filteredPending.length === 0 ? (
-          <div className="rb-box p-12 text-center" style={{ color: 'var(--ink3)' }}>
-            <CalendarClock className="w-9 h-9 mx-auto mb-2 opacity-50" />
-            <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
-              Sin pagos en esta vista
-            </p>
-            <p className="text-xs mt-1">
-              Usa los botones rápidos de arriba para agregar Netflix, HBO, luz, agua o alquiler.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {filteredPending.map((bill) => {
-              const cat = data.categories.find((c) => c.id === bill.categoryId);
-              const acc = data.accounts.find((a) => a.id === bill.accountId);
-              const days = daysUntil(bill.dueDate);
-              const badge =
-                days < 0
-                  ? { text: `Vencido (${Math.abs(days)}d)`, cls: 'rb-tag-bad' }
-                  : days === 0
-                    ? { text: 'Vence HOY', cls: 'rb-tag-warn' }
-                    : days <= 5
-                      ? { text: `En ${days} días`, cls: 'rb-tag-warn' }
-                      : { text: `En ${days} días`, cls: 'rb-tag-blue' };
-
-              return (
-                <div key={bill.id} className="rb-box p-5 flex flex-col justify-between gap-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0"
-                        style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
-                      >
-                        {cat?.icon || '🧾'}
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="font-bold truncate" style={{ color: 'var(--ink)' }}>
-                          {bill.name}
-                        </h4>
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs mt-0.5" style={{ color: 'var(--ink3)' }}>
-                          <span>{formatFullDate(bill.dueDate)}</span>
-                          <span>·</span>
-                          <span className="inline-flex items-center gap-1">
-                            <Repeat className="w-3 h-3" /> {FREQ_LABELS[bill.frequency]}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <span className={`rb-tag ${badge.cls}`}>{badge.text}</span>
-                  </div>
-
-                  {isBillInstallment(bill) && (
-                    <div
-                      className="px-3.5 py-2.5 rounded-xl space-y-1.5"
-                      style={{ background: 'var(--blue-bg)', border: '1px solid rgba(157, 184, 240, 0.25)' }}
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-bold inline-flex items-center gap-1.5" style={{ color: 'var(--blue)' }}>
-                          <CreditCard className="w-3.5 h-3.5" />
-                          Faltan {bill.remainingInstallments} cuota{bill.remainingInstallments === 1 ? '' : 's'}
-                          {bill.totalInstallments && bill.totalInstallments > (bill.remainingInstallments || 0)
-                            ? ` (de ${bill.totalInstallments})`
-                            : ''}
-                        </span>
-                        <span className="font-num font-bold text-[11px]" style={{ color: 'var(--ink)' }}>
-                          Restan {formatMoney(bill.amount * (bill.remainingInstallments || 0), bill.currency, privacyMode)}
-                        </span>
-                      </div>
-                      {bill.totalInstallments && bill.totalInstallments > 1 && (
-                        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.12)' }}>
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${Math.max(8, Math.round(((bill.totalInstallments - (bill.remainingInstallments || 0)) / bill.totalInstallments) * 100))}%`,
-                              background: 'var(--blue)',
-                            }}
+      {summary.total > 0 && (
+        <section className="rb-box p-5 sm:p-7">
+          <h2 className="text-[17px] font-bold" style={{ color: 'var(--ink)' }}>
+            Lo que pagarás los próximos 6 meses
+          </h2>
+          <div className="overflow-x-auto rb-scroll-hide -mx-5 px-5 sm:mx-0 sm:px-0">
+            <ol className="grid grid-cols-6 gap-3 sm:gap-6 mt-6 min-w-[540px]">
+              {forecast.map((m) => (
+                <li key={m.ym} className="flex flex-col">
+                  <div className="h-[190px] flex flex-col justify-end">
+                    <p className="font-num text-sm sm:text-base font-extrabold mb-2" style={{ color: 'var(--ink)' }}>
+                      {formatMoney(m.total, primaryCurrency, privacyMode)}
+                    </p>
+                    <div className="rb-grow-y flex flex-col gap-[3px]" style={{ height: `${(m.total / forecastMax) * 84}%` }}>
+                      {[...GROUPS].reverse().map((g) =>
+                        m.amount[g.id] > 0 ? (
+                          <span
+                            key={g.id}
+                            className="rounded-[4px] min-h-[4px]"
+                            style={{ flexGrow: m.amount[g.id], flexBasis: 0, background: g.color }}
+                            title={`${g.label}: ${formatMoney(m.amount[g.id], primaryCurrency, privacyMode)}`}
                           />
-                        </div>
+                        ) : null
                       )}
                     </div>
-                  )}
-
-                  {bill.notes && (
-                    <p
-                      className="text-xs px-3 py-2 rounded-xl"
-                      style={{ background: 'var(--glass2)', color: 'var(--ink2)' }}
-                    >
-                      {bill.notes}
+                  </div>
+                  <p className="text-[13px] font-semibold pt-2.5 mt-2.5" style={{ color: 'var(--ink)', borderTop: '1px solid var(--line)' }}>
+                    {shortMonthLabel(m.ym)}
+                  </p>
+                  {m.finishing.length > 0 && (
+                    <p className="text-xs mt-1 leading-snug" style={{ color: 'var(--ok)' }}>
+                      Terminas {m.finishing.join(' y ')}
                     </p>
                   )}
-
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-2 pt-3"
-                    style={{ borderTop: '1px solid var(--line)' }}
-                  >
-                    <div>
-                      <p className="font-num text-lg font-extrabold" style={{ color: 'var(--ink)' }}>
-                        {formatMoney(bill.amount, bill.currency, privacyMode)}
-                        {bill.frequency !== 'monthly' && bill.frequency !== 'once' && (
-                          <span className="ml-1.5 text-[11px] font-semibold" style={{ color: 'var(--ink3)' }}>
-                            (≈ {formatMoney(toMonthlyEquivalent(convertCurrency(bill.amount, bill.currency, primaryCurrency, data.settings), bill.frequency), primaryCurrency, privacyMode)}/mes)
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-[11px]" style={{ color: 'var(--ink3)' }}>
-                        Cuenta: {acc?.name || 'Sin asignar'}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(bill)}
-                        className="rb-btn-ghost h-9 px-3 text-xs"
-                        title="Editar gasto recurrente"
-                      >
-                        <Pencil className="w-3.5 h-3.5" /> Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (window.confirm(`¿Eliminar "${bill.name}"?`)) deleteBill(bill.id);
-                        }}
-                        className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10"
-                        style={{ color: 'var(--bad)' }}
-                        title="Eliminar"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                      <button type="button" onClick={() => openPayDialog(bill)} className="rb-btn h-9 px-3.5 text-xs">
-                        <CheckCircle2 className="w-4 h-4" /> Pagar
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                </li>
+              ))}
+            </ol>
           </div>
-        )}
-      </div>
+        </section>
+      )}
+
+      {pendingBills.length === 0 ? (
+        <div className="rb-box p-12 text-center">
+          <CalendarClock className="w-9 h-9 mx-auto mb-3" style={{ color: 'var(--ink3)' }} />
+          <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+            Todavía no hay gastos fijos
+          </p>
+          <p className="text-sm mt-1" style={{ color: 'var(--ink2)' }}>
+            Toca Netflix, Luz o Compra en Cuotas para agregar el primero.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+          {sections.map((sec) => (
+            <section key={sec.id} className="rb-box overflow-hidden" style={{ ['--tint' as string]: sec.color }}>
+              <header className="rb-group-head px-5 py-4 flex items-baseline justify-between gap-3">
+                <h2 className="text-base font-bold" style={{ color: 'var(--ink)' }}>
+                  {sec.label}
+                </h2>
+                <p className="font-num text-base font-extrabold" style={{ color: sec.color }}>
+                  {formatMoney(sec.total, primaryCurrency, privacyMode)}
+                  {sec.id !== 'once' && <span className="text-xs font-semibold"> al mes</span>}
+                </p>
+              </header>
+              {sec.bills.length > 0 ? (
+                <ul className="divide-y">{sec.bills.map(renderBill)}</ul>
+              ) : (
+                <p className="px-5 py-6 text-sm" style={{ color: 'var(--ink2)' }}>
+                  Nada por aquí todavía.
+                </p>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
 
       {paidOnceBills.length > 0 && (
         <div className="space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
-            Pagos Únicos Completados
+            Pagos completados
           </h3>
           <div className="rb-box divide-y" style={{ borderColor: 'var(--line)' }}>
             {paidOnceBills.map((bill) => (
@@ -678,8 +429,8 @@ export const BillsView: React.FC = () => {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? 'Editar Pago Programado' : 'Nueva Cuenta por Pagar'}
-        subtitle="Si es recurrente, al pagarlo avanzará automáticamente al próximo mes"
+        title={editing ? `Editar ${editing.name}` : 'Agregar gasto'}
+        subtitle="Al pagarlo, la fecha pasa sola al mes siguiente"
       >
         <form onSubmit={handleSave} className="space-y-3.5">
           <div>
@@ -847,59 +598,12 @@ export const BillsView: React.FC = () => {
           </div>
 
           <button type="submit" className="rb-btn w-full h-11 text-sm">
-            {editing ? 'Guardar Cambios' : 'Guardar Cuenta por Pagar'}
+            {editing ? 'Guardar cambios' : 'Guardar gasto'}
           </button>
         </form>
       </Modal>
 
-      {/* Confirm Pay Modal */}
-      <Modal
-        open={!!payingBill}
-        onClose={() => setPayingBill(null)}
-        title={`Pagar: ${payingBill?.name || ''}`}
-        subtitle="Se registrará como gasto y se descontará de tu cuenta"
-      >
-        <form onSubmit={handleConfirmPay} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-              Monto exacto pagado
-            </label>
-            <input
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0.01"
-              required
-              value={payAmount}
-              onChange={(e) => setPayAmount(e.target.value)}
-              className="rb-input font-num text-xl font-extrabold py-3"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-                Cuenta de pago
-              </label>
-              <select value={payAccountId} onChange={(e) => setPayAccountId(e.target.value)} className="rb-input text-sm">
-                {data.accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.icon} {a.name} ({a.currency})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-                Fecha
-              </label>
-              <input type="date" required value={payDate} onChange={(e) => setPayDate(e.target.value)} className="rb-input text-sm" />
-            </div>
-          </div>
-          <button type="submit" className="rb-btn w-full h-11 text-sm">
-            Confirmar Pago
-          </button>
-        </form>
-      </Modal>
+      <PayBillModal bill={payingBill} onClose={() => setPayingBill(null)} />
     </div>
   );
 };

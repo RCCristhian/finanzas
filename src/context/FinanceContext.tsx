@@ -12,6 +12,7 @@ import {
   Bill,
   Budget,
   Category,
+  Currency,
   Debt,
   FinanceData,
   IncomeSource,
@@ -22,6 +23,7 @@ import {
 import { createDemoData, createInitialData } from '../data/defaults';
 import {
   addPeriodToDate,
+  convertCurrency,
   generateId,
   getTodayISO,
   roundMoney,
@@ -62,6 +64,11 @@ function applyTransactionToAccounts(
     }
     return acc;
   });
+}
+
+/** Un movimiento se guarda en la moneda de su cuenta: S/ 10 y $ 10 no son lo mismo. */
+function amountInAccount(amount: number, from: Currency, account: Account | undefined, settings: AppSettings): number {
+  return roundMoney(account ? convertCurrency(amount, from, account.currency, settings) : amount);
 }
 
 function hydrateData(incoming: Partial<FinanceData> | null): FinanceData {
@@ -245,8 +252,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const currentRoom = roomRef.current;
         if (direction === 'push') {
           isPushingRef.current = true;
-          const syncedAt = await pushLiveCloud(dataRef.current, currentRoom);
-          dirtyLocalRef.current = false;
+          const sent = dataRef.current;
+          const syncedAt = await pushLiveCloud(sent, currentRoom);
+          dirtyLocalRef.current = dataRef.current.updatedAt !== sent.updatedAt;
           setLastSyncedAt(syncedAt);
           setSyncStatus('synced');
           isPushingRef.current = false;
@@ -287,8 +295,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (direction === 'pull' && !silent) notify('Sincronizado con la nube');
         } else if (dirtyLocalRef.current || localTime > remoteTime + 300) {
           isPushingRef.current = true;
-          const syncedAt = await pushLiveCloud(dataRef.current, currentRoom);
-          dirtyLocalRef.current = false;
+          const sent = dataRef.current;
+          const syncedAt = await pushLiveCloud(sent, currentRoom);
+          dirtyLocalRef.current = dataRef.current.updatedAt !== sent.updatedAt;
           setLastSyncedAt(syncedAt);
           setSyncStatus('synced');
           isPushingRef.current = false;
@@ -333,7 +342,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     syncNow('auto', false);
 
     const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && !dirtyLocalRef.current && !isPushingRef.current) {
+      if (document.visibilityState === 'visible' && !isPushingRef.current) {
         syncNow('auto', true);
       }
     }, 8000);
@@ -471,10 +480,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const saveBill = useCallback(
     (billInput: Omit<Bill, 'id' | 'paidHistory'> & { id?: string; paidHistory?: Bill['paidHistory'] }) => {
-      let wasExisting = false;
+      const wasExisting = Boolean(billInput.id && dataRef.current.bills.some((b) => b.id === billInput.id));
       mutateData((prev) => {
         const exists = Boolean(billInput.id && prev.bills.some((b) => b.id === billInput.id));
-        wasExisting = exists;
         if (exists && billInput.id) {
           return {
             ...prev,
@@ -517,7 +525,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const tx: Transaction = {
           id: generateId('tx'),
           type: 'expense',
-          amount: roundMoney(paidAmount),
+          amount: amountInAccount(paidAmount, bill.currency, account, prev.settings),
           currency: account?.currency || bill.currency,
           categoryId: bill.categoryId,
           accountId,
@@ -626,7 +634,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (!src) return prev;
         const targetAccId = accountId || src.accountId;
         const acc = prev.accounts.find((a) => a.id === targetAccId);
-        const amount = roundMoney(actualAmount ?? src.amount);
+        const amount = amountInAccount(actualAmount ?? src.amount, src.currency, acc, prev.settings);
 
         const tx: Transaction = {
           id: generateId('tx'),
@@ -752,7 +760,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const tx: Transaction = {
             id: generateId('tx'),
             type: isOwe ? 'expense' : 'income',
-            amount: roundMoney(amount),
+            amount: amountInAccount(amount, debt.currency, acc, prev.settings),
             currency: acc?.currency || debt.currency,
             categoryId: isOwe ? 'cat_debt' : 'cat_refund',
             accountId,
@@ -848,11 +856,17 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             ? {
                 id: generateId('tx'),
                 type: 'transfer',
-                amount: roundMoney(amount),
+                amount: amountInAccount(amount, goal.currency, acc, prev.settings),
                 currency: acc?.currency || goal.currency,
                 categoryId: '',
                 accountId,
                 toAccountId: goal.linkedAccountId,
+                toAmount: amountInAccount(
+                  amount,
+                  goal.currency,
+                  prev.accounts.find((a) => a.id === goal.linkedAccountId),
+                  prev.settings
+                ),
                 description: `Aporte a meta: ${goal.name}`,
                 date,
                 goalId: goal.id,
@@ -861,7 +875,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             : {
                 id: generateId('tx'),
                 type: 'expense',
-                amount: roundMoney(amount),
+                amount: amountInAccount(amount, goal.currency, acc, prev.settings),
                 currency: acc?.currency || goal.currency,
                 categoryId: 'cat_savings_exp',
                 accountId,

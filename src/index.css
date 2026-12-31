@@ -12,7 +12,7 @@ html[data-glass="dark"],
 body[data-glass="dark"] {
   --ink: #F4F2EE;
   --ink2: rgba(244, 242, 238, 0.72);
-  --ink3: rgba(244, 242, 238, 0.48);
+  --ink3: rgba(244, 242, 238, 0.58);
   --bg-base: #090A09;
   --surface: #151714;
   --surface-2: #1D201C;
@@ -34,6 +34,7 @@ body[data-glass="dark"] {
   --bad-bg: rgba(255, 138, 154, 0.14);
   --blue: #9DB8F0;
   --blue-bg: rgba(157, 184, 240, 0.14);
+  --violet: #C49BDF;
   --chip: rgba(255, 255, 255, 0.075);
   --donut-hole: #171815;
   --bar-grad-top: rgba(244, 242, 238, 0.72);
@@ -45,7 +46,7 @@ html[data-glass="light"],
 body[data-glass="light"] {
   --ink: #1C1D1A;
   --ink2: rgba(28, 29, 26, 0.74);
-  --ink3: rgba(28, 29, 26, 0.54);
+  --ink3: rgba(28, 29, 26, 0.62);
   --bg-base: #EAE6DF;
   --surface: #FFFFFF;
   --surface-2: #F4F1EB;
@@ -67,6 +68,7 @@ body[data-glass="light"] {
   --bad-bg: rgba(181, 18, 44, 0.09);
   --blue: #23457A;
   --blue-bg: rgba(35, 69, 122, 0.1);
+  --violet: #74449A;
   --chip: rgba(28, 29, 26, 0.065);
   --donut-hole: #F7F5F0;
   --bar-grad-top: rgba(28, 29, 26, 0.68);
@@ -146,13 +148,10 @@ html[data-glass="light"] .rb-bg {
     box-shadow: 0 6px 16px var(--hanko-glow);
   }
 
-  .font-serif-ed {
-    font-family: "Newsreader", Georgia, serif;
-  }
-
   .font-num {
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
+    font-variant-numeric: lining-nums proportional-nums;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
   }
 
   /* Primary Cards & Panels with clear elevation */
@@ -168,12 +167,11 @@ html[data-glass="light"] .rb-bg {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-bottom: 12px;
-    font-size: 11.5px;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--ink2);
+    margin-bottom: 14px;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink);
   }
 
   .rb-section-label::after {
@@ -183,28 +181,50 @@ html[data-glass="light"] .rb-bg {
     background: var(--line);
   }
 
-  .rb-accent-ok {
-    border-top: 2.5px solid var(--ok) !important;
+  /* Cada sección se distingue por un tinte de su color, no por una raya encima */
+  .rb-accent-ok { --tint: var(--ok); }
+  .rb-accent-bad { --tint: var(--bad); }
+  .rb-accent-warn { --tint: var(--warn); }
+  .rb-accent-blue { --tint: var(--blue); }
+  .rb-accent-crimson { --tint: var(--hanko-hi); }
+  .rb-accent-violet { --tint: var(--violet); }
+
+  .rb-box[class*="rb-accent-"],
+  .rb-card[class*="rb-accent-"] {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 11%, var(--surface)), var(--surface) 150px);
+    border-color: color-mix(in srgb, var(--tint) 30%, var(--line));
   }
 
-  .rb-accent-bad {
-    border-top: 2.5px solid var(--bad) !important;
+  .rb-split + .rb-split {
+    border-top: 1px solid var(--line);
   }
 
-  .rb-accent-warn {
-    border-top: 2.5px solid var(--warn) !important;
+  @media (min-width: 640px) {
+    .rb-split + .rb-split {
+      border-top: 0;
+      border-left: 1px solid var(--line);
+    }
   }
 
-  .rb-accent-blue {
-    border-top: 2.5px solid var(--blue) !important;
+  .rb-group-head {
+    background: color-mix(in srgb, var(--tint) 12%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--tint) 30%, var(--line));
   }
 
-  .rb-accent-crimson {
-    border-top: 2.5px solid var(--hanko-hi) !important;
+  .rb-icon-btn {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: 99px;
+    display: grid;
+    place-items: center;
+    color: var(--ink2);
+    transition: background 0.15s ease, color 0.15s ease;
   }
 
-  .rb-accent-violet {
-    border-top: 2.5px solid #C49BDF !important;
+  .rb-icon-btn:hover {
+    background: var(--glass3);
+    color: var(--ink);
   }
 
   html[data-glass="light"] .rb-box {
@@ -447,3 +467,16 @@ html[data-glass="light"] .rb-bg {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.85); }
 }
+
+
+/* Las barras crecen una sola vez al aparecer */
+@keyframes rbGrowX { from { transform: scaleX(0); } }
+@keyframes rbGrowY { from { transform: scaleY(0); } }
+.rb-grow-x { transform-origin: left; animation: rbGrowX 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.rb-grow-y { transform-origin: bottom; animation: rbGrowY 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+:where(button, a, input, select):focus-visible {
+  outline: 2px solid var(--hanko-hi);
+  outline-offset: 2px;
+}
+

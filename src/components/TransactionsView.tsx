@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { Transaction, TransactionType } from '../types';
-import { convertCurrency, formatFullDate, formatMoney } from '../utils/format';
+import { convertCurrency, formatShortDate, formatMoney } from '../utils/format';
 import { exportTransactionsCSV } from '../utils/export';
 
 interface TransactionsViewProps {
@@ -93,29 +93,29 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       </div>
 
       {/* Filtered Summary Strip */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rb-card p-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="rb-card p-3 sm:p-4">
           <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
             Ingresos
           </p>
-          <p className="font-num text-base sm:text-xl font-extrabold mt-1" style={{ color: 'var(--ok)' }}>
+          <p className="font-num text-sm sm:text-xl font-extrabold mt-1" style={{ color: 'var(--ok)' }}>
             {formatMoney(summary.inc, primaryCurrency, privacyMode)}
           </p>
         </div>
-        <div className="rb-card p-4">
+        <div className="rb-card p-3 sm:p-4">
           <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
             Gastos
           </p>
-          <p className="font-num text-base sm:text-xl font-extrabold mt-1" style={{ color: 'var(--bad)' }}>
+          <p className="font-num text-sm sm:text-xl font-extrabold mt-1" style={{ color: 'var(--bad)' }}>
             {formatMoney(summary.exp, primaryCurrency, privacyMode)}
           </p>
         </div>
-        <div className="rb-card p-4">
+        <div className="rb-card p-3 sm:p-4">
           <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
             Neto
           </p>
           <p
-            className="font-num text-base sm:text-xl font-extrabold mt-1"
+            className="font-num text-sm sm:text-xl font-extrabold mt-1"
             style={{ color: summary.net >= 0 ? 'var(--ink)' : 'var(--bad)' }}
           >
             {formatMoney(summary.net, primaryCurrency, privacyMode)}
@@ -246,15 +246,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         {tx.description}
                       </p>
                       <div
-                        className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs mt-0.5"
+                        className="flex items-center gap-x-1.5 text-xs mt-0.5 min-w-0"
                         style={{ color: 'var(--ink3)' }}
                       >
-                        <span>{formatFullDate(tx.date)}</span>
+                        <span className="shrink-0">{formatShortDate(tx.date)}</span>
                         <span>·</span>
-                        <span className="inline-flex items-center gap-1">
-                          {tx.type === 'income' && <ArrowDownLeft className="w-3 h-3" style={{ color: 'var(--ok)' }} />}
-                          {tx.type === 'expense' && <ArrowUpRight className="w-3 h-3" style={{ color: 'var(--bad)' }} />}
-                          {tx.type === 'transfer' && <ArrowLeftRight className="w-3 h-3" style={{ color: 'var(--blue)' }} />}
+                        <span className="truncate">
                           {tx.type === 'transfer'
                             ? `${acc?.name || ''} → ${toAcc?.name || ''}`
                             : `${cat?.name || 'Sin categoría'} · ${acc?.name || ''}`}

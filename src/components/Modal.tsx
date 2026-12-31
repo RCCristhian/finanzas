@@ -24,7 +24,12 @@ export const Modal: React.FC<ModalProps> = ({
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -38,6 +43,9 @@ export const Modal: React.FC<ModalProps> = ({
       <div
         className={`rb-glass relative w-full ${maxWidth} max-h-[92vh] overflow-y-auto rb-scroll rounded-t-[28px] sm:rounded-[28px]`}
         style={{ background: 'var(--glass-strong)' }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         onClick={(e) => e.stopPropagation()}
       >
         <div

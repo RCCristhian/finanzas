@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import {
   LayoutDashboard,
   ArrowLeftRight,
@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { NavTab, Transaction, TransactionType } from './types';
-import { formatMonthLabel, getCurrentMonthKey, shiftMonth } from './utils/format';
+import { daysUntil, formatMonthLabel, getCurrentMonthKey, shiftMonth } from './utils/format';
 import { DashboardView } from './components/DashboardView';
 import { TransactionsView } from './components/TransactionsView';
 import { BillsView } from './components/BillsView';
@@ -37,11 +37,15 @@ import { AccountsView } from './components/AccountsView';
 import { BudgetsView } from './components/BudgetsView';
 import { DebtsView } from './components/DebtsView';
 import { GoalsView } from './components/GoalsView';
-import { ReportsView } from './components/ReportsView';
-import { SettingsSyncView } from './components/SettingsSyncView';
 import { TransactionModal } from './components/TransactionModal';
 import { RecurringQuickModal, RecurringQuickMode } from './components/RecurringQuickModal';
 import { PinLockScreen } from './components/PinLockScreen';
+
+// Se descargan solo al abrirlas: los gráficos de Reportes pesan tanto como el resto de la página.
+const ReportsView = lazy(() => import('./components/ReportsView').then((m) => ({ default: m.ReportsView })));
+const SettingsSyncView = lazy(() =>
+  import('./components/SettingsSyncView').then((m) => ({ default: m.SettingsSyncView }))
+);
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -51,7 +55,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'dashboard', label: 'Resumen', shortLabel: 'Inicio', icon: LayoutDashboard },
   { id: 'transactions', label: 'Movimientos', shortLabel: 'Movs', icon: ArrowLeftRight },
-  { id: 'bills', label: 'Fijos y Suscripciones', shortLabel: 'Fijos', icon: CalendarClock },
+  { id: 'bills', label: 'Fijos y cuotas', shortLabel: 'Fijos', icon: CalendarClock },
   { id: 'incomes', label: 'Sueldos', shortLabel: 'Sueldos', icon: Briefcase },
   { id: 'accounts', label: 'Cuentas', shortLabel: 'Cuentas', icon: Wallet },
   { id: 'budgets', label: 'Presupuestos', shortLabel: 'Topes', icon: Target },
@@ -76,7 +80,8 @@ const AppShell: React.FC = () => {
 
   const isCurrentMonth = selectedMonth === getCurrentMonthKey();
 
-  const pendingBillsCount = data.bills.filter((b) => b.status === 'pending').length;
+  // Solo avisa de lo urgente: vencido o que vence en 3 días.
+  const urgentBillsCount = data.bills.filter((b) => b.status === 'pending' && daysUntil(b.dueDate) <= 3).length;
   const isLight = data.settings.theme === 'light';
 
   const openNewTx = (type: TransactionType = 'expense') => {
@@ -216,7 +221,7 @@ const AppShell: React.FC = () => {
               aria-label="Volver a acyz.space"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>HUD</span>
+              <span>Inicio</span>
             </a>
 
             <button
@@ -322,7 +327,7 @@ const AppShell: React.FC = () => {
             aria-label="Sincronizar"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
-            <span>Sync</span>
+            <span>Actualizar</span>
           </button>
         </div>
 
@@ -344,12 +349,12 @@ const AppShell: React.FC = () => {
                 >
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{item.label}</span>
-                  {item.id === 'bills' && pendingBillsCount > 0 && (
+                  {item.id === 'bills' && urgentBillsCount > 0 && (
                     <span
                       className="min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold grid place-items-center text-white"
                       style={{ background: 'var(--hanko)' }}
                     >
-                      {pendingBillsCount}
+                      {urgentBillsCount}
                     </span>
                   )}
                 </button>
@@ -383,8 +388,10 @@ const AppShell: React.FC = () => {
         {activeTab === 'budgets' && <BudgetsView selectedMonth={selectedMonth} />}
         {activeTab === 'debts' && <DebtsView />}
         {activeTab === 'goals' && <GoalsView />}
-        {activeTab === 'reports' && <ReportsView selectedMonth={selectedMonth} />}
-        {activeTab === 'settings' && <SettingsSyncView />}
+        <Suspense fallback={<p className="text-sm py-10 text-center" style={{ color: 'var(--ink2)' }}>Cargando…</p>}>
+          {activeTab === 'reports' && <ReportsView selectedMonth={selectedMonth} />}
+          {activeTab === 'settings' && <SettingsSyncView />}
+        </Suspense>
       </main>
 
       {/* MOBILE BOTTOM NAVIGATION BAR WITH CENTER QUICK-ADD FAB (Best Mobile Fintech Pattern) */}
@@ -432,7 +439,7 @@ const AppShell: React.FC = () => {
           >
             <CalendarClock className="w-5 h-5" />
             <span>Pagos</span>
-            {pendingBillsCount > 0 && (
+            {urgentBillsCount > 0 && (
               <span
                 className="absolute top-1 right-5 w-2 h-2 rounded-full"
                 style={{ background: 'var(--hanko-hi)' }}

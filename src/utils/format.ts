@@ -35,16 +35,16 @@ export function formatMoney(
   compact = false
 ): string {
   const sym = CURRENCY_META[currency]?.symbol ?? 'S/';
-  if (privacyMode) return `${sym} ••••`;
+  if (privacyMode) return `${sym}\u00A0••••`;
 
   const abs = Math.abs(amount);
   const sign = amount < 0 ? '-' : '';
 
   if (compact && abs >= 1000000) {
-    return `${sign}${sym} ${(abs / 1000000).toFixed(2)}M`;
+    return `${sign}${sym}\u00A0${(abs / 1000000).toFixed(2)}M`;
   }
   if (compact && abs >= 10000) {
-    return `${sign}${sym} ${(abs / 1000).toFixed(1)}k`;
+    return `${sign}${sym}\u00A0${(abs / 1000).toFixed(1)}k`;
   }
 
   const formatted = new Intl.NumberFormat('es-PE', {
@@ -52,7 +52,7 @@ export function formatMoney(
     maximumFractionDigits: 2,
   }).format(abs);
 
-  return `${sign}${sym} ${formatted}`;
+  return `${sign}${sym}\u00A0${formatted}`;
 }
 
 export function getTodayISO(): string {
@@ -107,11 +107,16 @@ export function addPeriodToDate(
 ): string {
   const [y, m, d] = isoDate.split('-').map(Number);
   const date = new Date(y, m - 1, d);
+  // Del 31 de enero se pasa al 28 de febrero, no al 3 de marzo.
+  const addMonths = (n: number) => {
+    const lastDay = new Date(y, m - 1 + n + 1, 0).getDate();
+    date.setFullYear(y, m - 1 + n, Math.min(d, lastDay));
+  };
   if (frequency === 'weekly') date.setDate(date.getDate() + 7);
   else if (frequency === 'biweekly') date.setDate(date.getDate() + 15);
-  else if (frequency === 'monthly') date.setMonth(date.getMonth() + 1);
-  else if (frequency === 'bimonthly') date.setMonth(date.getMonth() + 2);
-  else if (frequency === 'yearly') date.setFullYear(date.getFullYear() + 1);
+  else if (frequency === 'monthly') addMonths(1);
+  else if (frequency === 'bimonthly') addMonths(2);
+  else if (frequency === 'yearly') addMonths(12);
 
   const ny = date.getFullYear();
   const nm = String(date.getMonth() + 1).padStart(2, '0');
