@@ -538,6 +538,24 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (b.frequency === 'once') {
             return { ...b, status: 'paid' as const, paidHistory: history };
           }
+          if (typeof b.remainingInstallments === 'number' && b.remainingInstallments > 0) {
+            const nextRem = b.remainingInstallments - 1;
+            if (nextRem <= 0) {
+              return {
+                ...b,
+                status: 'paid' as const,
+                remainingInstallments: 0,
+                paidHistory: history,
+              };
+            }
+            return {
+              ...b,
+              status: 'pending' as const,
+              remainingInstallments: nextRem,
+              dueDate: addPeriodToDate(b.dueDate, b.frequency),
+              paidHistory: history,
+            };
+          }
           return {
             ...b,
             status: 'pending' as const,

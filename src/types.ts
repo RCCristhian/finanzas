@@ -84,6 +84,10 @@ export interface Bill {
   frequency: BillFrequency;
   status: 'pending' | 'paid';
   autoPay?: boolean;
+  /** Optional: total installments for a purchase in cuotas (e.g. MercadoLibre 6 cuotas) */
+  totalInstallments?: number;
+  /** Optional: remaining installments left to pay (auto-decrements on each payment) */
+  remainingInstallments?: number;
   notes?: string;
   paidHistory: BillPaymentRecord[];
 }

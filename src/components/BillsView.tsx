@@ -1,9 +1,9 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, CheckCircle2, CalendarClock, Repeat, Pencil, Trash2, RotateCcw } from 'lucide-react';
+import { Plus, CheckCircle2, CalendarClock, Repeat, Pencil, Trash2, RotateCcw, CreditCard } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { Modal } from './Modal';
 import { Bill, BillFrequency, Currency } from '../types';
-import { convertCurrency, daysUntil, formatFullDate, formatMoney, getTodayISO } from '../utils/format';
+import { convertCurrency, daysUntil, formatFullDate, formatMoney, getTodayISO, shiftMonth } from '../utils/format';
 
 const FREQ_LABELS: Record<BillFrequency, string> = {
   once: 'Pago único',
@@ -14,7 +14,9 @@ const FREQ_LABELS: Record<BillFrequency, string> = {
   yearly: 'Anual',
 };
 
-const QUICK_BILL_PRESETS: Array<{ label: string; icon: string; categoryId: string; currency: Currency }> = [
+const QUICK_BILL_PRESETS: Array<{ label: string; icon: string; categoryId: string; currency: Currency; isInstallment?: boolean }> = [
+  { label: 'MercadoLibre (Cuotas)', icon: '🛒', categoryId: 'cat_shopping', currency: 'PEN', isInstallment: true },
+  { label: 'Compra en Cuotas', icon: '💳', categoryId: 'cat_shopping', currency: 'PEN', isInstallment: true },
   { label: 'Netflix', icon: '🎬', categoryId: 'cat_subscriptions', currency: 'PEN' },
   { label: 'HBO / Max', icon: '🟣', categoryId: 'cat_subscriptions', currency: 'PEN' },
   { label: 'Spotify', icon: '🎵', categoryId: 'cat_subscriptions', currency: 'PEN' },
@@ -38,7 +40,19 @@ const toMonthlyEquivalent = (amount: number, frequency: BillFrequency): number =
   return 0;
 };
 
-type BillTabFilter = 'all' | 'subscriptions' | 'fixed' | 'once';
+type BillTabFilter = 'all' | 'subscriptions' | 'installments' | 'fixed' | 'once';
+
+const monthDiff = (fromYm: string, toYm: string): number => {
+  const [y1, m1] = fromYm.split('-').map(Number);
+  const [y2, m2] = toYm.split('-').map(Number);
+  return (y2 - y1) * 12 + (m2 - m1);
+};
+
+const shortMonthLabel = (ym: string): string => {
+  const [y, m] = ym.split('-').map(Number);
+  const lbl = new Date(y, (m || 1) - 1, 1).toLocaleDateString('es-PE', { month: 'short', year: '2-digit' });
+  return lbl.charAt(0).toUpperCase() + lbl.slice(1).replace('.', '');
+};
 
 export const BillsView: React.FC = () => {
   const { data, saveBill, deleteBill, payBill, unmarkBillPaid } = useFinance();
@@ -59,6 +73,9 @@ export const BillsView: React.FC = () => {
   const [accountId, setAccountId] = useState(data.accounts[0]?.id || '');
   const [dueDate, setDueDate] = useState(getTodayISO());
   const [frequency, setFrequency] = useState<BillFrequency>('monthly');
+  const [isInstallment, setIsInstallment] = useState(false);
+  const [remainingCuotas, setRemainingCuotas] = useState('3');
+  const [totalCuotas, setTotalCuotas] = useState('');
   const [notes, setNotes] = useState('');
 
   const expenseCategories = useMemo(
@@ -75,19 +92,25 @@ export const BillsView: React.FC = () => {
     setAccountId(data.accounts[0]?.id || '');
     setDueDate(getTodayISO());
     setFrequency('monthly');
+    setIsInstallment(false);
+    setRemainingCuotas('3');
+    setTotalCuotas('');
     setNotes('');
     setModalOpen(true);
   };
 
   const openNewPreset = (p: (typeof QUICK_BILL_PRESETS)[number]) => {
     setEditing(null);
-    setName(p.label);
+    setName(p.isInstallment ? (p.label === 'MercadoLibre (Cuotas)' ? 'MercadoLibre - ' : '') : p.label);
     setAmount('');
     setCurrency(p.currency);
     setCategoryId(p.categoryId);
     setAccountId(data.accounts[0]?.id || '');
     setDueDate(getTodayISO());
     setFrequency('monthly');
+    setIsInstallment(Boolean(p.isInstallment));
+    setRemainingCuotas('3');
+    setTotalCuotas('');
     setNotes('');
     setModalOpen(true);
   };
@@ -101,6 +124,10 @@ export const BillsView: React.FC = () => {
     setAccountId(bill.accountId);
     setDueDate(bill.dueDate);
     setFrequency(bill.frequency);
+    const hasCuotas = typeof bill.remainingInstallments === 'number' && bill.remainingInstallments > 0;
+    setIsInstallment(hasCuotas);
+    setRemainingCuotas(hasCuotas ? String(bill.remainingInstallments) : '3');
+    setTotalCuotas(bill.totalInstallments ? String(bill.totalInstallments) : '');
     setNotes(bill.notes || '');
     setModalOpen(true);
   };
@@ -116,6 +143,8 @@ export const BillsView: React.FC = () => {
     e.preventDefault();
     const num = parseFloat(amount);
     if (!name.trim() || !num || num <= 0) return;
+    const remN = isInstallment ? Math.max(1, parseInt(remainingCuotas, 10) || 1) : undefined;
+    const totN = isInstallment ? Math.max(remN || 1, parseInt(totalCuotas, 10) || (remN || 1)) : undefined;
     saveBill({
       id: editing?.id,
       name: name.trim(),
@@ -124,8 +153,10 @@ export const BillsView: React.FC = () => {
       categoryId,
       accountId,
       dueDate,
-      frequency,
+      frequency: isInstallment ? 'monthly' : frequency,
       status: editing?.status || 'pending',
+      remainingInstallments: remN,
+      totalInstallments: totN,
       notes: notes.trim() || undefined,
       paidHistory: editing?.paidHistory || [],
     });
@@ -146,25 +177,34 @@ export const BillsView: React.FC = () => {
     [data.bills]
   );
 
+  const isBillInstallment = (b: Bill) => typeof b.remainingInstallments === 'number' && b.remainingInstallments > 0;
+
   const filteredPending = useMemo(() => {
     return pendingBills.filter((b) => {
       if (billFilter === 'all') return true;
-      if (billFilter === 'subscriptions') return b.categoryId === 'cat_subscriptions';
-      if (billFilter === 'once') return b.frequency === 'once';
-      return b.frequency !== 'once' && b.categoryId !== 'cat_subscriptions';
+      if (billFilter === 'installments') return isBillInstallment(b);
+      if (billFilter === 'subscriptions') return !isBillInstallment(b) && b.categoryId === 'cat_subscriptions';
+      if (billFilter === 'once') return !isBillInstallment(b) && b.frequency === 'once';
+      return !isBillInstallment(b) && b.frequency !== 'once' && b.categoryId !== 'cat_subscriptions';
     });
   }, [pendingBills, billFilter]);
 
   const {
     monthlyRecurringTotal,
     monthlySubscriptionsTotal,
+    monthlyInstallmentsTotal,
+    totalInstallmentsDebtLeft,
+    installmentsCount,
     monthlyServicesTotal,
-    annualRecurringCost,
     filteredMonthlyTotal,
     subscriptionsCount,
+    sixMonthForecast,
   } = useMemo(() => {
     let allMonthly = 0;
     let subsMonthly = 0;
+    let instMonthly = 0;
+    let instDebtLeft = 0;
+    let instCount = 0;
     let servicesMonthly = 0;
     let subsCount = 0;
     let filteredMonthly = 0;
@@ -173,7 +213,11 @@ export const BillsView: React.FC = () => {
       const base = convertCurrency(b.amount, b.currency, primaryCurrency, data.settings);
       const mEq = toMonthlyEquivalent(base, b.frequency);
       allMonthly += mEq;
-      if (b.categoryId === 'cat_subscriptions') {
+      if (isBillInstallment(b)) {
+        instMonthly += mEq;
+        instDebtLeft += base * (b.remainingInstallments || 0);
+        instCount += 1;
+      } else if (b.categoryId === 'cat_subscriptions') {
         subsMonthly += mEq;
         subsCount += 1;
       } else if (b.frequency !== 'once') {
@@ -186,15 +230,69 @@ export const BillsView: React.FC = () => {
       filteredMonthly += toMonthlyEquivalent(base, b.frequency);
     });
 
+    // Build exact 6-month forecast starting from earliest upcoming billing month (or current month)
+    const todayYm = getTodayISO().slice(0, 7);
+    const earliestPendingYm = pendingBills.length > 0 ? pendingBills[0].dueDate.slice(0, 7) : todayYm;
+    const startYm = earliestPendingYm > todayYm ? earliestPendingYm : todayYm;
+
+    const forecast = Array.from({ length: 6 }, (_, idx) => {
+      const ym = shiftMonth(startYm, idx);
+      let fixedAmt = 0;
+      let cuotasAmt = 0;
+      let activeCuotas = 0;
+      const finishingNames: string[] = [];
+
+      pendingBills.forEach((b) => {
+        if (b.frequency === 'once') return;
+        const base = convertCurrency(b.amount, b.currency, primaryCurrency, data.settings);
+        const billStartYm = b.dueDate.slice(0, 7);
+        const diff = monthDiff(billStartYm, ym);
+
+        if (isBillInstallment(b)) {
+          const rem = b.remainingInstallments || 0;
+          if (diff >= 0 && diff < rem) {
+            cuotasAmt += base;
+            activeCuotas += 1;
+            if (diff === rem - 1) finishingNames.push(b.name);
+          }
+        } else {
+          // Permanent recurring bill (subscriptions, utilities, etc.)
+          if (b.frequency === 'yearly') {
+            if (diff >= 0 && diff % 12 === 0) fixedAmt += base;
+          } else if (b.frequency === 'bimonthly') {
+            if (diff >= 0 && diff % 2 === 0) fixedAmt += base;
+          } else {
+            fixedAmt += toMonthlyEquivalent(base, b.frequency);
+          }
+        }
+      });
+
+      const total = Math.round((fixedAmt + cuotasAmt) * 100) / 100;
+      return {
+        ym,
+        label: shortMonthLabel(ym),
+        total,
+        fixedAmt: Math.round(fixedAmt * 100) / 100,
+        cuotasAmt: Math.round(cuotasAmt * 100) / 100,
+        activeCuotas,
+        finishingNames,
+      };
+    });
+
     return {
       monthlyRecurringTotal: Math.round(allMonthly * 100) / 100,
       monthlySubscriptionsTotal: Math.round(subsMonthly * 100) / 100,
+      monthlyInstallmentsTotal: Math.round(instMonthly * 100) / 100,
+      totalInstallmentsDebtLeft: Math.round(instDebtLeft * 100) / 100,
+      installmentsCount: instCount,
       monthlyServicesTotal: Math.round(servicesMonthly * 100) / 100,
-      annualRecurringCost: Math.round(allMonthly * 12 * 100) / 100,
       filteredMonthlyTotal: Math.round(filteredMonthly * 100) / 100,
       subscriptionsCount: subsCount,
+      sixMonthForecast: forecast,
     };
   }, [pendingBills, filteredPending, primaryCurrency, data.settings]);
+
+  const maxForecastVal = Math.max(1, ...sixMonthForecast.map((f) => f.total));
 
   const paidOnceBills = useMemo(
     () => data.bills.filter((b) => b.status === 'paid').sort((a, b) => b.dueDate.localeCompare(a.dueDate)),
@@ -206,32 +304,31 @@ export const BillsView: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight" style={{ color: 'var(--ink)' }}>
-            Gastos Fijos y Suscripciones
+            Gastos Fijos, Suscripciones y Cuotas
           </h1>
           <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--ink3)' }}>
-            Administra, edita y calcula tu gasto mensual estimado en suscripciones, recibos y pagos recurrentes
+            Controla suscripciones, recibos y compras en cuotas (MercadoLibre, tarjeta) con proyección exacta mes a mes
           </p>
         </div>
         <button onClick={openNew} className="rb-btn">
-          <Plus className="w-4 h-4" /> Nuevo Gasto Recurrente
+          <Plus className="w-4 h-4" /> Nuevo Recurrente / Cuota
         </button>
       </div>
 
-      {/* KPIs — Accurate Monthly Prorated Recurring & Subscriptions Breakdown */}
+      {/* KPIs — Accurate Monthly Prorated Breakdown */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rb-card-hi">
-          <p className="text-xs font-medium text-white/80">Gasto Mensual Recurrente (Est.)</p>
+          <p className="text-xs font-medium text-white/80">Estimado Próximo Mes ({sixMonthForecast[0]?.label})</p>
           <p className="font-num text-2xl font-extrabold text-white mt-2">
-            {formatMoney(monthlyRecurringTotal, primaryCurrency, privacyMode)}
-            <span className="text-xs font-semibold text-white/75">/mes</span>
+            {formatMoney(sixMonthForecast[0]?.total ?? monthlyRecurringTotal, primaryCurrency, privacyMode)}
           </p>
           <p className="text-xs text-white/75 mt-1">
-            {pendingBills.filter((b) => b.frequency !== 'once').length} recurrentes activos
+            {pendingBills.filter((b) => b.frequency !== 'once').length} compromisos activos
           </p>
         </div>
         <div className="rb-card rb-accent-violet">
           <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
-            Solo Suscripciones (Est.)
+            Solo Suscripciones
           </p>
           <p className="font-num text-2xl font-extrabold mt-2" style={{ color: '#C49BDF' }}>
             {formatMoney(monthlySubscriptionsTotal, primaryCurrency, privacyMode)}
@@ -241,30 +338,102 @@ export const BillsView: React.FC = () => {
             {subscriptionsCount} suscripción{subscriptionsCount === 1 ? '' : 'es'} · {formatMoney(monthlySubscriptionsTotal * 12, primaryCurrency, privacyMode)}/año
           </p>
         </div>
+        <div className="rb-card rb-accent-blue">
+          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+            Compras en Cuotas
+          </p>
+          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--blue)' }}>
+            {formatMoney(monthlyInstallmentsTotal, primaryCurrency, privacyMode)}
+            <span className="text-xs font-semibold opacity-75">/mes</span>
+          </p>
+          <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
+            {installmentsCount > 0
+              ? `${installmentsCount} activa(s) · Restan ${formatMoney(totalInstallmentsDebtLeft, primaryCurrency, privacyMode)}`
+              : 'Sin compras en cuotas activas'}
+          </p>
+        </div>
         <div className="rb-card rb-accent-warn">
           <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
-            Servicios y Fijos (Est.)
+            Servicios y Fijos
           </p>
           <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--warn)' }}>
             {formatMoney(monthlyServicesTotal, primaryCurrency, privacyMode)}
             <span className="text-xs font-semibold opacity-75">/mes</span>
           </p>
           <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-            Alquiler, luz, agua, internet...
-          </p>
-        </div>
-        <div className="rb-card rb-accent-blue">
-          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
-            Proyección Anual Total
-          </p>
-          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--blue)' }}>
-            {formatMoney(annualRecurringCost, primaryCurrency, privacyMode)}
-          </p>
-          <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-            {pendingBills.filter((b) => daysUntil(b.dueDate) <= 3).length} urgente(s) en ≤3 días
+            Celular, internet, luz, alquiler...
           </p>
         </div>
       </div>
+
+      {/* 6-MONTH EXACT RECURRING FORECAST (Automatically drops finished installments!) */}
+      {pendingBills.some((b) => b.frequency !== 'once') && (
+        <div className="rb-box p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+                Proyección de Gasto Mensual (Próximos 6 Meses)
+              </h3>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--ink3)' }}>
+                Solo suma los fijos y cuotas que corresponden a cada mes — verás cuánto baja tu gasto cuando terminen tus cuotas
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {sixMonthForecast.map((m, idx) => {
+              const barPct = Math.max(10, Math.round((m.total / maxForecastVal) * 100));
+              const fixedPct = m.total > 0 ? Math.round((m.fixedAmt / m.total) * 100) : 100;
+              return (
+                <div
+                  key={m.ym}
+                  className="p-3.5 rounded-2xl flex flex-col justify-between gap-2.5"
+                  style={{
+                    background: idx === 0 ? 'rgba(181, 18, 44, 0.10)' : 'var(--surface-2)',
+                    border: idx === 0 ? '1px solid rgba(224, 53, 79, 0.35)' : '1px solid var(--line)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold" style={{ color: idx === 0 ? 'var(--hanko-hi)' : 'var(--ink2)' }}>
+                      {m.label}
+                    </span>
+                    {m.activeCuotas > 0 && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full" style={{ background: 'var(--blue-bg)', color: 'var(--blue)' }}>
+                        {m.activeCuotas}c
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-num text-base font-extrabold" style={{ color: 'var(--ink)' }}>
+                    {formatMoney(m.total, primaryCurrency, privacyMode)}
+                  </p>
+                  <div className="w-full h-1.5 rounded-full overflow-hidden flex" style={{ background: 'rgba(255,255,255,0.08)' }}>
+                    <div style={{ width: `${Math.round((barPct * fixedPct) / 100)}%`, background: 'var(--warn)' }} />
+                    {m.cuotasAmt > 0 && (
+                      <div style={{ width: `${Math.max(4, barPct - Math.round((barPct * fixedPct) / 100))}%`, background: 'var(--blue)' }} />
+                    )}
+                  </div>
+                  <div className="text-[10px] leading-snug" style={{ color: 'var(--ink3)' }}>
+                    {m.cuotasAmt > 0 ? (
+                      <>
+                        <span>Fijos {formatMoney(m.fixedAmt, primaryCurrency, privacyMode)}</span>
+                        <span className="block" style={{ color: 'var(--blue)' }}>
+                          Cuotas {formatMoney(m.cuotasAmt, primaryCurrency, privacyMode)}
+                        </span>
+                      </>
+                    ) : (
+                      <span>Solo fijos / susc.</span>
+                    )}
+                    {m.finishingNames.length > 0 && (
+                      <span className="block font-bold mt-0.5 truncate" style={{ color: 'var(--ok)' }} title={m.finishingNames.join(', ')}>
+                        ✓ Termina: {m.finishingNames[0]}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Quick 1-click Subscriptions & Services Strip */}
       <div className="rb-box p-4 space-y-2.5">
@@ -304,6 +473,7 @@ export const BillsView: React.FC = () => {
             {([
               ['all', 'Todos'],
               ['subscriptions', 'Suscripciones'],
+              ['installments', 'Cuotas'],
               ['fixed', 'Servicios / Fijos'],
               ['once', 'Únicos'],
             ] as Array<[BillTabFilter, string]>).map(([id, label]) => (
@@ -368,6 +538,37 @@ export const BillsView: React.FC = () => {
                     </div>
                     <span className={`rb-tag ${badge.cls}`}>{badge.text}</span>
                   </div>
+
+                  {isBillInstallment(bill) && (
+                    <div
+                      className="px-3.5 py-2.5 rounded-xl space-y-1.5"
+                      style={{ background: 'var(--blue-bg)', border: '1px solid rgba(157, 184, 240, 0.25)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold inline-flex items-center gap-1.5" style={{ color: 'var(--blue)' }}>
+                          <CreditCard className="w-3.5 h-3.5" />
+                          Faltan {bill.remainingInstallments} cuota{bill.remainingInstallments === 1 ? '' : 's'}
+                          {bill.totalInstallments && bill.totalInstallments > (bill.remainingInstallments || 0)
+                            ? ` (de ${bill.totalInstallments})`
+                            : ''}
+                        </span>
+                        <span className="font-num font-bold text-[11px]" style={{ color: 'var(--ink)' }}>
+                          Restan {formatMoney(bill.amount * (bill.remainingInstallments || 0), bill.currency, privacyMode)}
+                        </span>
+                      </div>
+                      {bill.totalInstallments && bill.totalInstallments > 1 && (
+                        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.12)' }}>
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${Math.max(8, Math.round(((bill.totalInstallments - (bill.remainingInstallments || 0)) / bill.totalInstallments) * 100))}%`,
+                              background: 'var(--blue)',
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {bill.notes && (
                     <p
@@ -572,6 +773,64 @@ export const BillsView: React.FC = () => {
                 ))}
               </select>
             </div>
+          </div>
+
+          {/* Installments (Cuotas) Option */}
+          <div className="space-y-3 p-3.5 rounded-2xl" style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}>
+            <label className="flex items-center gap-2.5 text-xs font-semibold cursor-pointer" style={{ color: 'var(--ink)' }}>
+              <input
+                type="checkbox"
+                checked={isInstallment}
+                onChange={(e) => {
+                  setIsInstallment(e.target.checked);
+                  if (e.target.checked) setFrequency('monthly');
+                }}
+                style={{ accentColor: 'var(--hanko)' }}
+              />
+              <span>Es una compra en cuotas (MercadoLibre, tarjeta, etc.)</span>
+            </label>
+            {isInstallment && (
+              <div className="space-y-2.5 pt-1">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                      Cuotas que te faltan *
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min="1"
+                      max="60"
+                      required
+                      value={remainingCuotas}
+                      onChange={(e) => setRemainingCuotas(e.target.value)}
+                      placeholder="Ej. 4"
+                      className="rb-input font-num text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                      Total de cuotas (opcional)
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min="1"
+                      max="60"
+                      value={totalCuotas}
+                      onChange={(e) => setTotalCuotas(e.target.value)}
+                      placeholder="Ej. 6"
+                      className="rb-input font-num text-sm"
+                    />
+                  </div>
+                </div>
+                {parseFloat(amount) > 0 && parseInt(remainingCuotas, 10) > 0 && (
+                  <p className="text-[11px] font-semibold" style={{ color: 'var(--blue)' }}>
+                    Total restante: {formatMoney(parseFloat(amount) * parseInt(remainingCuotas, 10), currency, false)} · Al pagar cada cuota se descontará automáticamente hasta llegar a 0.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           <div>

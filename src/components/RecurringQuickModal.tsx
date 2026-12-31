@@ -20,6 +20,7 @@ const SUBSCRIPTION_PRESETS: Array<{
   currency?: Currency;
   defaultFreq?: BillFrequency;
 }> = [
+  { label: 'MercadoLibre (Cuotas)', icon: '🛒', categoryId: 'cat_shopping', currency: 'PEN' },
   { label: 'Netflix', icon: '🎬', categoryId: 'cat_subscriptions', currency: 'PEN' },
   { label: 'HBO / Max', icon: '🟣', categoryId: 'cat_subscriptions', currency: 'PEN' },
   { label: 'Spotify', icon: '🎵', categoryId: 'cat_subscriptions', currency: 'PEN' },
@@ -71,6 +72,9 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
   const [payDays, setPayDays] = useState('30');
   const [notes, setNotes] = useState('');
   const [logNow, setLogNow] = useState(false);
+  const [isInstallment, setIsInstallment] = useState(false);
+  const [remainingCuotas, setRemainingCuotas] = useState('3');
+  const [totalCuotas, setTotalCuotas] = useState('');
 
   const amountInputRef = useRef<HTMLInputElement>(null);
 
@@ -87,14 +91,18 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
     setPayDays('30');
     setNotes('');
     setLogNow(false);
+    setIsInstallment(false);
+    setRemainingCuotas('3');
+    setTotalCuotas('');
     setCategoryId(mode === 'expense' ? 'cat_subscriptions' : 'cat_salary');
   }, [open, mode, primaryCurrency, data.accounts]);
 
   const selectExpensePreset = (p: (typeof SUBSCRIPTION_PRESETS)[number]) => {
-    setName(p.label);
+    setName(p.label === 'MercadoLibre (Cuotas)' ? 'MercadoLibre - ' : p.label);
     setCategoryId(p.categoryId);
     if (p.currency) setCurrency(p.currency);
     if (p.defaultFreq) setBillFreq(p.defaultFreq);
+    setIsInstallment(p.label === 'MercadoLibre (Cuotas)');
     window.setTimeout(() => amountInputRef.current?.focus(), 40);
   };
 
@@ -116,6 +124,8 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
 
     if (tab === 'expense') {
       const savedId = `bill_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      const remN = isInstallment ? Math.max(1, parseInt(remainingCuotas, 10) || 1) : undefined;
+      const totN = isInstallment ? Math.max(remN || 1, parseInt(totalCuotas, 10) || (remN || 1)) : undefined;
       saveBill({
         id: savedId,
         name: name.trim(),
@@ -124,8 +134,10 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
         categoryId,
         accountId,
         dueDate,
-        frequency: billFreq,
+        frequency: isInstallment ? 'monthly' : billFreq,
         status: 'pending',
+        remainingInstallments: remN,
+        totalInstallments: totN,
         notes: notes.trim() || undefined,
       });
       if (logNow) {
@@ -400,6 +412,58 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
             />
           </div>
         </div>
+
+        {tab === 'expense' && (
+          <div className="space-y-3 p-3.5 rounded-2xl" style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}>
+            <label className="flex items-center gap-2.5 text-xs font-semibold cursor-pointer" style={{ color: 'var(--ink)' }}>
+              <input
+                type="checkbox"
+                checked={isInstallment}
+                onChange={(e) => {
+                  setIsInstallment(e.target.checked);
+                  if (e.target.checked) setBillFreq('monthly');
+                }}
+                style={{ accentColor: 'var(--hanko)' }}
+              />
+              <span>Es una compra en cuotas (ej. MercadoLibre, tarjeta)</span>
+            </label>
+            {isInstallment && (
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                    Cuotas que te faltan *
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    max="60"
+                    required
+                    value={remainingCuotas}
+                    onChange={(e) => setRemainingCuotas(e.target.value)}
+                    placeholder="Ej. 4"
+                    className="rb-input font-num text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                    Total de cuotas (opcional)
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    max="60"
+                    value={totalCuotas}
+                    onChange={(e) => setTotalCuotas(e.target.value)}
+                    placeholder="Ej. 6"
+                    className="rb-input font-num text-sm"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {tab === 'expense' && (
           <label className="flex items-center gap-2.5 text-xs cursor-pointer" style={{ color: 'var(--ink2)' }}>

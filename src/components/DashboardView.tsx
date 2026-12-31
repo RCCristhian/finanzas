@@ -130,9 +130,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       .reduce((sum, b) => sum + toPrimary(b.amount, b.currency), 0);
   }, [upcomingBills, selectedMonth, data.settings]);
 
-  const { monthlyRecurringTotal, monthlyOnlySubsTotal } = useMemo(() => {
+  const { monthlyRecurringTotal, monthlyOnlySubsTotal, monthlyCuotasTotal } = useMemo(() => {
     let all = 0;
     let subs = 0;
+    let cuotas = 0;
     data.bills
       .filter((b) => b.status === 'pending' && b.frequency !== 'once')
       .forEach((b) => {
@@ -148,11 +149,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   ? base / 12
                   : base;
         all += mEq;
-        if (b.categoryId === 'cat_subscriptions') subs += mEq;
+        if (typeof b.remainingInstallments === 'number' && b.remainingInstallments > 0) {
+          cuotas += mEq;
+        } else if (b.categoryId === 'cat_subscriptions') {
+          subs += mEq;
+        }
       });
     return {
       monthlyRecurringTotal: Math.round(all * 100) / 100,
       monthlyOnlySubsTotal: Math.round(subs * 100) / 100,
+      monthlyCuotasTotal: Math.round(cuotas * 100) / 100,
     };
   }, [data.bills, data.settings]);
 
@@ -634,8 +640,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 className="px-3 py-2 rounded-xl text-xs"
                 style={{ background: 'rgba(196, 155, 223, 0.14)', color: '#C49BDF' }}
               >
-                <span className="block text-[10px] font-semibold opacity-85">Suscripciones / mes</span>
-                <strong className="font-num text-sm">{formatMoney(monthlyOnlySubsTotal, primaryCurrency, privacyMode)}</strong>
+                <span className="block text-[10px] font-semibold opacity-85">
+                  {monthlyCuotasTotal > 0 ? 'Susc. / Cuotas' : 'Suscripciones / mes'}
+                </span>
+                <strong className="font-num text-sm">
+                  {monthlyCuotasTotal > 0
+                    ? `${formatMoney(monthlyOnlySubsTotal, primaryCurrency, privacyMode)} + ${formatMoney(monthlyCuotasTotal, primaryCurrency, privacyMode)}`
+                    : formatMoney(monthlyOnlySubsTotal, primaryCurrency, privacyMode)}
+                </strong>
               </div>
             </div>
           )}
