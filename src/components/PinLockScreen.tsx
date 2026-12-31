@@ -37,10 +37,8 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center px-6">
       <div className="rb-bg" />
-      <div className="rb-glass relative z-10 w-full max-w-xs rounded-[30px] p-7 flex flex-col items-center">
-        <div className="rb-seal mb-4">
-          財<br />務
-        </div>
+      <div className="rb-glass relative z-10 w-full max-w-xs rounded-[28px] p-7 flex flex-col items-center">
+        <div className="rb-mark w-12 h-12 text-lg mb-4">S/</div>
         <h1 className="text-xl font-extrabold tracking-tight">FINANZAS</h1>
         <p className="text-xs mt-1 mb-6" style={{ color: 'var(--ink3)' }}>
           Ingresa tu PIN, {userName}
