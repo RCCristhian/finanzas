@@ -1,12 +1,12 @@
 {
-  "name": "Control Finanzas Personales",
+  "name": "Finanzas · Panel Personal",
   "short_name": "Finanzas",
-  "description": "Control exacto de gastos, sueldos, pagos pendientes, cuentas, tarjetas, presupuestos, deudas y metas.",
+  "description": "Control personal completo de finanzas en vivo para PC, tablet y celular.",
   "start_url": "/control-finanzas/",
   "scope": "/control-finanzas/",
   "display": "standalone",
-  "background_color": "#020617",
-  "theme_color": "#0b1120",
+  "background_color": "#121311",
+  "theme_color": "#121311",
   "orientation": "any",
   "icons": [
     {

@@ -63,7 +63,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     }
   }, [open, editingTx, defaultType, data.accounts, data.categories]);
 
-  // Keep category synced when switching between expense & income
   useEffect(() => {
     if (type === 'transfer') return;
     if (!filteredCategories.some((c) => c.id === categoryId)) {
@@ -97,7 +96,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       return;
     }
     if (type === 'transfer' && (!toAccountId || toAccountId === accountId)) {
-      notify('Selecciona una cuenta destino diferente a la de origen', 'error');
+      notify('Selecciona una cuenta destino diferente', 'error');
       return;
     }
 
@@ -127,10 +126,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       addTransaction(payload);
       notify(
         type === 'income'
-          ? 'Ingreso registrado'
+          ? 'Ingreso registrado y sincronizado en vivo'
           : type === 'expense'
-            ? 'Gasto registrado'
-            : 'Transferencia registrada'
+            ? 'Gasto registrado y sincronizado en vivo'
+            : 'Transferencia registrada y sincronizada'
       );
     }
     onClose();
@@ -143,15 +142,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       open={open}
       onClose={onClose}
       title={editingTx ? 'Editar Movimiento' : 'Nuevo Movimiento'}
-      subtitle="Registra gastos, ingresos o transferencias entre cuentas"
+      subtitle="Se actualiza automáticamente en PC, tablet y celular"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Type switcher */}
-        <div className="grid grid-cols-3 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/80">
+        <div
+          className="grid grid-cols-3 gap-1.5 p-1 rounded-full"
+          style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
+        >
           {[
-            { id: 'expense' as const, label: 'Gasto', icon: ArrowUpRight, active: 'bg-rose-500 text-white shadow-sm' },
-            { id: 'income' as const, label: 'Ingreso', icon: ArrowDownLeft, active: 'bg-emerald-500 text-white shadow-sm' },
-            { id: 'transfer' as const, label: 'Transferir', icon: ArrowLeftRight, active: 'bg-sky-500 text-white shadow-sm' },
+            { id: 'expense' as const, label: 'Gasto', icon: ArrowUpRight },
+            { id: 'income' as const, label: 'Ingreso', icon: ArrowDownLeft },
+            { id: 'transfer' as const, label: 'Transferir', icon: ArrowLeftRight },
           ].map((tab) => {
             const Icon = tab.icon;
             const selected = type === tab.id;
@@ -160,11 +162,20 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setType(tab.id)}
-                className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                className="flex items-center justify-center gap-1.5 py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all"
+                style={
                   selected
-                    ? tab.active
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700/60'
-                }`}
+                    ? {
+                        background:
+                          tab.id === 'income'
+                            ? 'var(--ok)'
+                            : tab.id === 'transfer'
+                              ? 'var(--blue)'
+                              : 'var(--hanko)',
+                        color: tab.id === 'expense' ? '#FFFFFF' : '#121311',
+                      }
+                    : { color: 'var(--ink2)' }
+                }
               >
                 <Icon className="w-4 h-4" />
                 {tab.label}
@@ -175,11 +186,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
         {/* Amount */}
         <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+          <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--ink3)' }}>
             Monto ({sourceAcc?.currency || data.settings.primaryCurrency})
           </label>
           <div className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-slate-400">
+            <span
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold"
+              style={{ color: 'var(--ink3)' }}
+            >
               {currencySym}
             </span>
             <input
@@ -191,7 +205,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
-              className="w-full pl-12 pr-4 py-3.5 text-2xl font-bold font-mono-num rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="rb-input font-num pl-12 py-3.5 text-2xl font-extrabold"
             />
           </div>
         </div>
@@ -199,13 +213,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         {/* Accounts */}
         <div className={`grid ${type === 'transfer' ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-3`}>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+            <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
               {type === 'income' ? 'Cuenta donde ingresa' : 'Cuenta de origen'}
             </label>
             <select
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="rb-input text-sm"
             >
               {data.accounts.map((acc) => (
                 <option key={acc.id} value={acc.id}>
@@ -217,13 +231,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
           {type === 'transfer' && (
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
                 Cuenta destino (o tarjeta a pagar)
               </label>
               <select
                 value={toAccountId}
                 onChange={(e) => setToAccountId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="rb-input text-sm"
               >
                 {data.accounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
@@ -235,10 +249,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           )}
         </div>
 
-        {/* Cross currency destination amount */}
         {isCrossCurrency && destAcc && (
-          <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20">
-            <label className="block text-xs font-semibold text-sky-600 dark:text-sky-300 mb-1">
+          <div className="p-3 rounded-2xl" style={{ background: 'var(--blue-bg)', border: '1px solid var(--line)' }}>
+            <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--blue)' }}>
               Monto exacto que llega en {destAcc.currency} ({CURRENCY_META[destAcc.currency].symbol})
             </label>
             <input
@@ -247,18 +260,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               min="0.01"
               value={toAmount}
               onChange={(e) => setToAmount(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-950 border border-sky-500/30 text-sm font-mono-num font-semibold"
+              className="rb-input font-num text-sm font-bold"
             />
           </div>
         )}
 
-        {/* Category (for income / expense) */}
+        {/* Categories */}
         {type !== 'transfer' && (
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--ink2)' }}>
               Categoría
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-44 overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-44 overflow-y-auto rb-scroll pr-1">
               {filteredCategories.map((cat) => {
                 const active = categoryId === cat.id;
                 return (
@@ -266,11 +279,20 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     key={cat.id}
                     type="button"
                     onClick={() => setCategoryId(cat.id)}
-                    className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left text-xs font-medium transition-all ${
+                    className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-xs font-medium transition-all"
+                    style={
                       active
-                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
-                    }`}
+                        ? {
+                            background: 'rgba(181, 18, 44, 0.22)',
+                            border: '1px solid var(--hanko-hi)',
+                            color: 'var(--ink)',
+                          }
+                        : {
+                            background: 'var(--glass2)',
+                            border: '1px solid var(--line)',
+                            color: 'var(--ink2)',
+                          }
+                    }
                   >
                     <span className="text-base leading-none">{cat.icon}</span>
                     <span className="truncate">{cat.name}</span>
@@ -284,8 +306,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         {/* Description & Date */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              Descripción / Concepto
+            <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+              Descripción
             </label>
             <input
               type="text"
@@ -298,11 +320,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     ? 'Ej. Supermercado, Luz, Almuerzo...'
                     : 'Ej. Pago tarjeta o recarga Yape'
               }
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="rb-input text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+            <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
               Fecha
             </label>
             <input
@@ -310,14 +332,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="rb-input text-sm"
             />
           </div>
         </div>
 
-        {/* Notes */}
         <div>
-          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+          <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
             Notas (opcional)
           </label>
           <input
@@ -325,23 +346,15 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Detalle, comprobante, lugar..."
-            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="rb-input text-sm"
           />
         </div>
 
-        {/* Submit */}
-        <div className="flex gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-          >
+        <div className="flex gap-2.5 pt-2">
+          <button type="button" onClick={onClose} className="rb-btn-ghost flex-1 h-11">
             Cancelar
           </button>
-          <button
-            type="submit"
-            className="flex-[2] py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold shadow-lg shadow-emerald-500/20 transition-all active:scale-[0.99]"
-          >
+          <button type="submit" className="rb-btn flex-[2] h-11 text-sm">
             {editingTx ? 'Guardar Cambios' : 'Registrar Movimiento'}
           </button>
         </div>

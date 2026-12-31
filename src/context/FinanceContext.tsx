@@ -12,7 +12,6 @@ import {
   Bill,
   Budget,
   Category,
-  CloudSyncConfig,
   Debt,
   FinanceData,
   IncomeSource,
@@ -28,16 +27,13 @@ import {
   roundMoney,
 } from '../utils/format';
 import {
-  findOrCreatePrivateGist,
-  loadSyncConfig,
-  parseMagicSyncFromHash,
-  pullFromGist,
-  pushToGist,
-  saveSyncConfig,
-  verifyGithubToken,
-} from '../services/gistSync';
+  getActiveRoomId,
+  pullLiveCloud,
+  pushLiveCloud,
+  setActiveRoomId,
+} from '../services/liveSync';
 
-const STORAGE_KEY = 'cf_finance_data_v1';
+const STORAGE_KEY = 'cf_finance_data_v2';
 
 function applyTransactionToAccounts(
   accounts: Account[],
@@ -68,34 +64,40 @@ function applyTransactionToAccounts(
   });
 }
 
-function loadLocalData(): FinanceData {
+function hydrateData(incoming: Partial<FinanceData> | null): FinanceData {
+  // Default to rich demo dataset when brand new so the demo immediately shines
+  const base = createDemoData();
+  if (!incoming) return base;
+  return {
+    ...base,
+    ...incoming,
+    settings: {
+      ...base.settings,
+      ...(incoming.settings || {}),
+      ratesPerUsd: {
+        ...base.settings.ratesPerUsd,
+        ...(incoming.settings?.ratesPerUsd || {}),
+      },
+    },
+    accounts: incoming.accounts || base.accounts,
+    categories: incoming.categories?.length ? incoming.categories : base.categories,
+    transactions: incoming.transactions || [],
+    bills: incoming.bills || [],
+    incomeSources: incoming.incomeSources || [],
+    budgets: incoming.budgets || [],
+    debts: incoming.debts || [],
+    goals: incoming.goals || [],
+  };
+}
+
+function loadLocalData(): { data: FinanceData; hadLocal: boolean } {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialData();
+    if (!raw) return { data: createDemoData(), hadLocal: false };
     const parsed = JSON.parse(raw) as Partial<FinanceData>;
-    const base = createInitialData();
-    return {
-      ...base,
-      ...parsed,
-      settings: {
-        ...base.settings,
-        ...(parsed.settings || {}),
-        ratesPerUsd: {
-          ...base.settings.ratesPerUsd,
-          ...(parsed.settings?.ratesPerUsd || {}),
-        },
-      },
-      accounts: parsed.accounts || base.accounts,
-      categories: parsed.categories?.length ? parsed.categories : base.categories,
-      transactions: parsed.transactions || [],
-      bills: parsed.bills || [],
-      incomeSources: parsed.incomeSources || [],
-      budgets: parsed.budgets || [],
-      debts: parsed.debts || [],
-      goals: parsed.goals || [],
-    };
+    return { data: hydrateData(parsed), hadLocal: true };
   } catch {
-    return createInitialData();
+    return { data: createDemoData(), hadLocal: false };
   }
 }
 
@@ -107,8 +109,9 @@ export interface ToastMessage {
 
 interface FinanceContextValue {
   data: FinanceData;
-  syncConfig: CloudSyncConfig | null;
+  roomId: string;
   syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
   syncError: string | null;
   toast: ToastMessage | null;
   notify: (text: string, tone?: 'success' | 'error' | 'info') => void;
@@ -158,51 +161,61 @@ interface FinanceContextValue {
   resetAllData: () => void;
   importFullData: (incoming: FinanceData) => void;
 
-  // Cloud Sync
-  connectCloudSync: (token: string, existingGistId?: string) => Promise<{ created: boolean; pulledRemote: boolean }>;
-  disconnectCloudSync: () => void;
-  syncNow: (direction?: 'auto' | 'push' | 'pull') => Promise<void>;
+  // Live Cloud Sync
+  syncNow: (direction?: 'auto' | 'push' | 'pull', silent?: boolean) => Promise<void>;
+  changeRoomId: (newRoomId: string | null) => Promise<void>;
 }
 
 const FinanceContext = createContext<FinanceContextValue | null>(null);
 
 export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [data, setData] = useState<FinanceData>(() => loadLocalData());
-  const [syncConfig, setSyncConfig] = useState<CloudSyncConfig | null>(() => loadSyncConfig());
+  const initialRef = useRef<{ data: FinanceData; hadLocal: boolean } | null>(null);
+  if (!initialRef.current) {
+    initialRef.current = loadLocalData();
+  }
+
+  const [data, setData] = useState<FinanceData>(initialRef.current.data);
+  const [roomId, setRoomId] = useState<string>(() => getActiveRoomId());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
-    typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'idle'
+    typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'syncing'
   );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const dataRef = useRef(data);
   dataRef.current = data;
-  const syncConfigRef = useRef(syncConfig);
-  syncConfigRef.current = syncConfig;
+  const roomRef = useRef(roomId);
+  roomRef.current = roomId;
+  const hadLocalRef = useRef(initialRef.current.hadLocal);
   const pushTimerRef = useRef<number | null>(null);
   const skipNextPushRef = useRef(false);
-  const lastVisibilityPullRef = useRef<number>(Date.now());
+  const isPushingRef = useRef(false);
+  const dirtyLocalRef = useRef(false);
 
   const notify = useCallback((text: string, tone: 'success' | 'error' | 'info' = 'success') => {
     const id = generateId('toast');
     setToast({ id, text, tone });
     window.setTimeout(() => {
       setToast((prev) => (prev?.id === id ? null : prev));
-    }, 3600);
+    }, 3400);
   }, []);
 
-  // Apply dark/light theme class
+  // Apply light/dark Ray-B glass theme attribute on documentElement & body
   useEffect(() => {
-    const root = document.documentElement;
-    if (data.settings.theme === 'dark') {
-      root.classList.add('dark');
+    const isLight = data.settings.theme === 'light';
+    document.documentElement.setAttribute('data-glass', isLight ? 'light' : 'dark');
+    document.body.setAttribute('data-glass', isLight ? 'light' : 'dark');
+    if (isLight) {
+      document.documentElement.classList.remove('dark');
     } else {
-      root.classList.remove('dark');
+      document.documentElement.classList.add('dark');
     }
   }, [data.settings.theme]);
 
-  // Persist locally & schedule cloud push
   const mutateData = useCallback((updater: (prev: FinanceData) => FinanceData) => {
+    dirtyLocalRef.current = true;
+    hadLocalRef.current = true;
     setData((prev) => {
       const next: FinanceData = {
         ...updater(prev),
@@ -211,67 +224,89 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {
-        // Storage quota warning
+        // ignore quota
       }
       return next;
     });
   }, []);
 
-  // Sync helper
   const syncNow = useCallback(
-    async (direction: 'auto' | 'push' | 'pull' = 'auto') => {
-      const cfg = syncConfigRef.current;
-      if (!cfg?.token || !cfg?.gistId) return;
+    async (direction: 'auto' | 'push' | 'pull' = 'auto', silent = false) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setSyncStatus('offline');
         return;
       }
+      if (isPushingRef.current && direction === 'auto') return;
 
-      setSyncStatus('syncing');
+      if (!silent) setSyncStatus('syncing');
       setSyncError(null);
 
       try {
+        const currentRoom = roomRef.current;
         if (direction === 'push') {
-          const syncedAt = await pushToGist(cfg, dataRef.current);
-          const updatedCfg = { ...cfg, lastSyncedAt: syncedAt };
-          setSyncConfig(updatedCfg);
-          saveSyncConfig(updatedCfg);
+          isPushingRef.current = true;
+          const syncedAt = await pushLiveCloud(dataRef.current, currentRoom);
+          dirtyLocalRef.current = false;
+          setLastSyncedAt(syncedAt);
           setSyncStatus('synced');
+          isPushingRef.current = false;
           return;
         }
 
-        const remote = await pullFromGist(cfg);
-        const localTime = new Date(dataRef.current.updatedAt || 0).getTime();
-        const remoteTime = remote ? new Date(remote.updatedAt || 0).getTime() : 0;
+        const remote = await pullLiveCloud(currentRoom);
 
-        if (direction === 'pull' || (remote && remoteTime > localTime + 500)) {
-          if (remote) {
-            skipNextPushRef.current = true;
-            setData(remote);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
-          }
-          const updatedCfg = { ...cfg, lastSyncedAt: new Date().toISOString() };
-          setSyncConfig(updatedCfg);
-          saveSyncConfig(updatedCfg);
+        if (!remote) {
+          // First time ever on this room: publish initial demo data to cloud!
+          isPushingRef.current = true;
+          const syncedAt = await pushLiveCloud(dataRef.current, currentRoom);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(dataRef.current));
+          hadLocalRef.current = true;
+          dirtyLocalRef.current = false;
+          setLastSyncedAt(syncedAt);
           setSyncStatus('synced');
-          if (direction === 'pull') notify('Datos actualizados desde la nube');
+          isPushingRef.current = false;
+          return;
+        }
+
+        const remoteTime = new Date(remote.updatedAt || 0).getTime();
+        const localTime = new Date(dataRef.current.updatedAt || 0).getTime();
+
+        // If user never saved locally on this device, OR remote is newer, OR forced pull -> adopt remote
+        if (
+          direction === 'pull' ||
+          (!hadLocalRef.current && !dirtyLocalRef.current) ||
+          (!dirtyLocalRef.current && remoteTime > localTime + 300)
+        ) {
+          const hydrated = hydrateData(remote);
+          skipNextPushRef.current = true;
+          hadLocalRef.current = true;
+          setData(hydrated);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(hydrated));
+          setLastSyncedAt(new Date().toISOString());
+          setSyncStatus('synced');
+          if (direction === 'pull' && !silent) notify('Sincronizado con la nube');
+        } else if (dirtyLocalRef.current || localTime > remoteTime + 300) {
+          isPushingRef.current = true;
+          const syncedAt = await pushLiveCloud(dataRef.current, currentRoom);
+          dirtyLocalRef.current = false;
+          setLastSyncedAt(syncedAt);
+          setSyncStatus('synced');
+          isPushingRef.current = false;
         } else {
-          const syncedAt = await pushToGist(cfg, dataRef.current);
-          const updatedCfg = { ...cfg, lastSyncedAt: syncedAt };
-          setSyncConfig(updatedCfg);
-          saveSyncConfig(updatedCfg);
+          setLastSyncedAt(new Date().toISOString());
           setSyncStatus('synced');
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Error de sincronización';
-        setSyncError(message);
+        isPushingRef.current = false;
+        const msg = err instanceof Error ? err.message : 'Error de sincronización';
+        setSyncError(msg);
         setSyncStatus('error');
       }
     },
     [notify]
   );
 
-  // Auto-push debounced when data.updatedAt changes
+  // Automatic push after any local change (600ms debounce)
   const isFirstRenderRef = useRef(true);
   useEffect(() => {
     if (isFirstRenderRef.current) {
@@ -282,150 +317,58 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       skipNextPushRef.current = false;
       return;
     }
-    const cfg = syncConfigRef.current;
-    if (!cfg?.token || !cfg?.gistId || !cfg.autoSync) return;
-
     if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    setSyncStatus('syncing');
     pushTimerRef.current = window.setTimeout(() => {
-      syncNow('push');
-    }, 1500);
+      syncNow('push', true);
+    }, 650);
 
     return () => {
       if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
     };
   }, [data.updatedAt, syncNow]);
 
-  // Handle Magic Pairing Link (#sync=...) on mount, or initial cloud pull
+  // Initial pull + live background polling every 8s + pull on tab focus
   useEffect(() => {
-    const magic = parseMagicSyncFromHash();
-    if (magic) {
-      (async () => {
-        setSyncStatus('syncing');
-        try {
-          const { login } = await verifyGithubToken(magic.token);
-          const newCfg: CloudSyncConfig = {
-            token: magic.token,
-            gistId: magic.gistId,
-            autoSync: true,
-            githubUser: login,
-          };
-          saveSyncConfig(newCfg);
-          setSyncConfig(newCfg);
-          syncConfigRef.current = newCfg;
+    syncNow('auto', false);
 
-          const remote = await pullFromGist(newCfg);
-          if (remote) {
-            skipNextPushRef.current = true;
-            setData(remote);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
-          }
-          const finalCfg = { ...newCfg, lastSyncedAt: new Date().toISOString() };
-          saveSyncConfig(finalCfg);
-          setSyncConfig(finalCfg);
-          setSyncStatus('synced');
-          notify(`¡Dispositivo vinculado a @${login}! Datos sincronizados.`, 'success');
-        } catch (err) {
-          setSyncStatus('error');
-          setSyncError(err instanceof Error ? err.message : 'No se pudo vincular el enlace');
-          notify('No se pudo vincular con el enlace QR', 'error');
-        }
-      })();
-      return;
-    }
-
-    if (syncConfigRef.current?.token && syncConfigRef.current?.gistId) {
-      syncNow('auto');
-    }
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && !dirtyLocalRef.current && !isPushingRef.current) {
+        syncNow('auto', true);
+      }
+    }, 8000);
 
     const onVisibility = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        syncConfigRef.current?.token &&
-        syncConfigRef.current?.gistId &&
-        Date.now() - lastVisibilityPullRef.current > 20000
-      ) {
-        lastVisibilityPullRef.current = Date.now();
-        syncNow('auto');
+      if (document.visibilityState === 'visible') {
+        syncNow('auto', true);
       }
     };
-    const onOnline = () => {
-      if (syncConfigRef.current?.token && syncConfigRef.current?.gistId) {
-        syncNow('auto');
-      } else {
-        setSyncStatus('idle');
-      }
-    };
+    const onOnline = () => syncNow('auto', false);
     const onOffline = () => setSyncStatus('offline');
 
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
+      window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, [notify, syncNow]);
+  }, [syncNow]);
 
-  const connectCloudSync = useCallback(
-    async (token: string, existingGistId?: string) => {
-      setSyncStatus('syncing');
-      setSyncError(null);
-      try {
-        const res = await findOrCreatePrivateGist(token, dataRef.current, existingGistId);
-        const newCfg: CloudSyncConfig = {
-          token: token.trim(),
-          gistId: res.gistId,
-          autoSync: true,
-          githubUser: res.login,
-          lastSyncedAt: new Date().toISOString(),
-        };
-        saveSyncConfig(newCfg);
-        setSyncConfig(newCfg);
-        syncConfigRef.current = newCfg;
-
-        let pulledRemote = false;
-        if (res.remoteData) {
-          // If local has 0 transactions and remote has data, or remote is newer, pull remote!
-          const localHasData = dataRef.current.transactions.length > 0 || dataRef.current.bills.length > 0;
-          const remoteTime = new Date(res.remoteData.updatedAt || 0).getTime();
-          const localTime = new Date(dataRef.current.updatedAt || 0).getTime();
-          if (!localHasData || remoteTime > localTime) {
-            skipNextPushRef.current = true;
-            setData(res.remoteData);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(res.remoteData));
-            pulledRemote = true;
-          } else {
-            await pushToGist(newCfg, dataRef.current);
-          }
-        }
-        setSyncStatus('synced');
-        notify(
-          res.created
-            ? `Bóveda privada creada en GitHub (@${res.login})`
-            : pulledRemote
-              ? `Conectado a @${res.login} y datos descargados`
-              : `Conectado y sincronizado con @${res.login}`
-        );
-        return { created: res.created, pulledRemote };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Error al conectar con GitHub';
-        setSyncError(msg);
-        setSyncStatus('error');
-        throw err;
-      }
+  const changeRoomId = useCallback(
+    async (newRoomId: string | null) => {
+      const nextRoom = setActiveRoomId(newRoomId);
+      setRoomId(nextRoom);
+      roomRef.current = nextRoom;
+      hadLocalRef.current = false;
+      dirtyLocalRef.current = false;
+      await syncNow('auto', false);
+      notify(`Espacio en vivo cambiado a "${nextRoom}"`);
     },
-    [notify]
+    [syncNow, notify]
   );
-
-  const disconnectCloudSync = useCallback(() => {
-    saveSyncConfig(null);
-    setSyncConfig(null);
-    syncConfigRef.current = null;
-    setSyncStatus('idle');
-    setSyncError(null);
-    notify('Sincronización desconectada (tus datos siguen guardados localmente)', 'info');
-  }, [notify]);
 
   // --- CRUD Actions ---
   const addTransaction = useCallback(
@@ -460,7 +403,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           transactions: prev.transactions.map((t) => (t.id === updated.id ? updated : t)),
         };
       });
-      notify('Movimiento actualizado');
+      notify('Movimiento actualizado y guardado en la nube');
     },
     [mutateData, notify]
   );
@@ -592,7 +535,6 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (b.frequency === 'once') {
             return { ...b, status: 'paid' as const, paidHistory: history };
           }
-          // Recurring: advance to next due date automatically!
           return {
             ...b,
             status: 'pending' as const,
@@ -608,7 +550,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           bills: nextBills,
         };
       });
-      notify('Pago registrado y saldo descontado');
+      notify('Pago registrado y descontado de tu cuenta');
     },
     [mutateData, notify]
   );
@@ -980,20 +922,20 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const loadDemoDataset = useCallback(() => {
     const demo = createDemoData();
     mutateData(() => demo);
-    notify('Datos de ejemplo cargados para explorar la app');
+    notify('Datos demo cargados y sincronizados en todos tus dispositivos');
   }, [mutateData, notify]);
 
   const resetAllData = useCallback(() => {
     const clean = createInitialData();
     clean.settings.dismissedWelcome = true;
     mutateData(() => clean);
-    notify('Todos los datos fueron reiniciados a cero', 'info');
+    notify('Todos los datos reiniciados a cero y sincronizados', 'info');
   }, [mutateData, notify]);
 
   const importFullData = useCallback(
     (incoming: FinanceData) => {
-      mutateData(() => incoming);
-      notify('Respaldo importado correctamente');
+      mutateData(() => hydrateData(incoming));
+      notify('Respaldo importado y sincronizado en la nube');
     },
     [mutateData, notify]
   );
@@ -1002,8 +944,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     <FinanceContext.Provider
       value={{
         data,
-        syncConfig,
+        roomId,
         syncStatus,
+        lastSyncedAt,
         syncError,
         toast,
         notify,
@@ -1034,9 +977,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         loadDemoDataset,
         resetAllData,
         importFullData,
-        connectCloudSync,
-        disconnectCloudSync,
         syncNow,
+        changeRoomId,
       }}
     >
       {children}

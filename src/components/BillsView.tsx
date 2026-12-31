@@ -1,23 +1,9 @@
 import React, { useState, useMemo } from 'react';
-import {
-  Plus,
-  CheckCircle2,
-  CalendarClock,
-  Repeat,
-  Pencil,
-  Trash2,
-  RotateCcw,
-} from 'lucide-react';
+import { Plus, CheckCircle2, CalendarClock, Repeat, Pencil, Trash2, RotateCcw } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { Modal } from './Modal';
 import { Bill, BillFrequency, Currency } from '../types';
-import {
-  convertCurrency,
-  daysUntil,
-  formatFullDate,
-  formatMoney,
-  getTodayISO,
-} from '../utils/format';
+import { convertCurrency, daysUntil, formatFullDate, formatMoney, getTodayISO } from '../utils/format';
 
 const FREQ_LABELS: Record<BillFrequency, string> = {
   once: 'Pago único',
@@ -39,7 +25,6 @@ export const BillsView: React.FC = () => {
   const [payAccountId, setPayAccountId] = useState('');
   const [payDate, setPayDate] = useState(getTodayISO());
 
-  // Form state
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<Currency>(primaryCurrency);
@@ -117,18 +102,12 @@ export const BillsView: React.FC = () => {
   };
 
   const pendingBills = useMemo(
-    () =>
-      data.bills
-        .filter((b) => b.status === 'pending')
-        .sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
+    () => data.bills.filter((b) => b.status === 'pending').sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
     [data.bills]
   );
 
   const paidOnceBills = useMemo(
-    () =>
-      data.bills
-        .filter((b) => b.status === 'paid')
-        .sort((a, b) => b.dueDate.localeCompare(a.dueDate)),
+    () => data.bills.filter((b) => b.status === 'paid').sort((a, b) => b.dueDate.localeCompare(a.dueDate)),
     [data.bills]
   );
 
@@ -138,100 +117,97 @@ export const BillsView: React.FC = () => {
   );
   const monthlyRecurringCommitment = pendingBills
     .filter((b) => b.frequency === 'monthly')
-    .reduce(
-      (s, b) => s + convertCurrency(b.amount, b.currency, primaryCurrency, data.settings),
-      0
-    );
+    .reduce((s, b) => s + convertCurrency(b.amount, b.currency, primaryCurrency, data.settings), 0);
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-            Cuentas por Pagar y Pagos Fijos
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Recibos, alquiler, servicios, suscripciones y pagos programados
-          </p>
-        </div>
-        <button
-          onClick={openNew}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-sm"
-        >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs" style={{ color: 'var(--ink3)' }}>
+          Recibos, alquiler, servicios, suscripciones y pagos programados
+        </p>
+        <button onClick={openNew} className="rb-btn">
           <Plus className="w-4 h-4" /> Agregar Pago Pendiente
         </button>
       </div>
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <p className="text-xs text-slate-400 font-semibold uppercase">Total por Pagar</p>
-          <p className="text-2xl font-extrabold font-mono-num text-amber-500 mt-1">
+        <div className="rb-card-hi">
+          <p className="text-xs font-medium text-white/80">Total por Pagar</p>
+          <p className="font-num text-2xl font-extrabold text-white mt-2">
             {formatMoney(totalPending, primaryCurrency, privacyMode)}
           </p>
-          <p className="text-xs text-slate-500 mt-1">{pendingBills.length} compromisos activos</p>
+          <p className="text-xs text-white/75 mt-1">{pendingBills.length} compromisos activos</p>
         </div>
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <p className="text-xs text-slate-400 font-semibold uppercase">Gastos Fijos Mensuales</p>
-          <p className="text-2xl font-extrabold font-mono-num text-slate-900 dark:text-white mt-1">
+        <div className="rb-card">
+          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+            Gastos Fijos Mensuales
+          </p>
+          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--ink)' }}>
             {formatMoney(monthlyRecurringCommitment, primaryCurrency, privacyMode)}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Recibos y suscripciones mensuales</p>
+          <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
+            Recibos y suscripciones mensuales
+          </p>
         </div>
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <p className="text-xs text-slate-400 font-semibold uppercase">Vencidos / Urgentes</p>
-          <p className="text-2xl font-extrabold font-mono-num text-rose-500 mt-1">
+        <div className="rb-card">
+          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+            Urgentes (≤3 días)
+          </p>
+          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--warn)' }}>
             {pendingBills.filter((b) => daysUntil(b.dueDate) <= 3).length}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Vencen hoy, atrasados o en ≤3 días</p>
+          <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
+            Vencen hoy, atrasados o muy pronto
+          </p>
         </div>
       </div>
 
       {/* Pending List */}
-      <div className="space-y-2.5">
-        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300">
+      <div className="space-y-3">
+        <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
           Pendientes ({pendingBills.length})
         </h3>
         {pendingBills.length === 0 ? (
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
-            <CalendarClock className="w-9 h-9 mx-auto text-slate-400 mb-2" />
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-              No tienes pagos pendientes registrados
+          <div className="rb-box p-12 text-center" style={{ color: 'var(--ink3)' }}>
+            <CalendarClock className="w-9 h-9 mx-auto mb-2 opacity-50" />
+            <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+              Sin pagos pendientes
             </p>
-            <p className="text-xs text-slate-500 mt-1">
-              Agrega tu alquiler, luz, agua, internet, plan celular, Netflix o cualquier cuota para nunca olvidar una fecha.
+            <p className="text-xs mt-1">
+              Agrega tu alquiler, luz, agua, internet, plan celular o suscripciones.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {pendingBills.map((bill) => {
               const cat = data.categories.find((c) => c.id === bill.categoryId);
               const acc = data.accounts.find((a) => a.id === bill.accountId);
               const days = daysUntil(bill.dueDate);
               const badge =
                 days < 0
-                  ? { text: `Vencido (${Math.abs(days)}d)`, cls: 'bg-rose-500/15 text-rose-500' }
+                  ? { text: `Vencido (${Math.abs(days)}d)`, cls: 'rb-tag-bad' }
                   : days === 0
-                    ? { text: 'Vence HOY', cls: 'bg-amber-500/20 text-amber-500' }
+                    ? { text: 'Vence HOY', cls: 'rb-tag-warn' }
                     : days <= 5
-                      ? { text: `En ${days} días`, cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' }
-                      : { text: `En ${days} días`, cls: 'bg-sky-500/10 text-sky-600 dark:text-sky-400' };
+                      ? { text: `En ${days} días`, cls: 'rb-tag-warn' }
+                      : { text: `En ${days} días`, cls: 'rb-tag-blue' };
 
               return (
-                <div
-                  key={bill.id}
-                  className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3 shadow-sm"
-                >
+                <div key={bill.id} className="rb-box p-5 flex flex-col justify-between gap-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xl shrink-0">
+                      <div
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0"
+                        style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
+                      >
                         {cat?.icon || '🧾'}
                       </div>
                       <div className="min-w-0">
-                        <h4 className="font-bold text-slate-900 dark:text-white truncate">
+                        <h4 className="font-bold truncate" style={{ color: 'var(--ink)' }}>
                           {bill.name}
                         </h4>
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs mt-0.5" style={{ color: 'var(--ink3)' }}>
                           <span>{formatFullDate(bill.dueDate)}</span>
                           <span>·</span>
                           <span className="inline-flex items-center gap-1">
@@ -240,30 +216,35 @@ export const BillsView: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${badge.cls}`}>
-                      {badge.text}
-                    </span>
+                    <span className={`rb-tag ${badge.cls}`}>{badge.text}</span>
                   </div>
 
                   {bill.notes && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5 rounded-lg">
+                    <p
+                      className="text-xs px-3 py-2 rounded-xl"
+                      style={{ background: 'var(--glass2)', color: 'var(--ink2)' }}
+                    >
                       {bill.notes}
                     </p>
                   )}
 
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div
+                    className="flex items-center justify-between pt-3"
+                    style={{ borderTop: '1px solid var(--line)' }}
+                  >
                     <div>
-                      <p className="text-lg font-extrabold font-mono-num text-slate-900 dark:text-white">
+                      <p className="font-num text-lg font-extrabold" style={{ color: 'var(--ink)' }}>
                         {formatMoney(bill.amount, bill.currency, privacyMode)}
                       </p>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px]" style={{ color: 'var(--ink3)' }}>
                         Cuenta: {acc?.name || 'Sin asignar'}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => openEdit(bill)}
-                        className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10"
+                        style={{ color: 'var(--ink3)' }}
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -271,14 +252,12 @@ export const BillsView: React.FC = () => {
                         onClick={() => {
                           if (window.confirm(`¿Eliminar "${bill.name}"?`)) deleteBill(bill.id);
                         }}
-                        className="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10"
+                        className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10"
+                        style={{ color: 'var(--bad)' }}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                      <button
-                        onClick={() => openPayDialog(bill)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-sm"
-                      >
+                      <button onClick={() => openPayDialog(bill)} className="rb-btn h-9 px-3.5 text-xs">
                         <CheckCircle2 className="w-4 h-4" /> Pagar
                       </button>
                     </div>
@@ -290,33 +269,42 @@ export const BillsView: React.FC = () => {
         )}
       </div>
 
-      {/* Paid one-time bills */}
       {paidOnceBills.length > 0 && (
         <div className="space-y-2.5">
-          <h3 className="text-sm font-bold text-slate-500">Pagos Únicos Completados</h3>
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
+            Pagos Únicos Completados
+          </h3>
+          <div className="rb-box divide-y" style={{ borderColor: 'var(--line)' }}>
             {paidOnceBills.map((bill) => (
-              <div key={bill.id} className="flex items-center justify-between px-4 py-3 opacity-75">
+              <div
+                key={bill.id}
+                className="flex items-center justify-between px-5 py-3.5 opacity-75"
+                style={{ borderColor: 'var(--line)' }}
+              >
                 <div>
-                  <p className="text-sm font-semibold line-through text-slate-600 dark:text-slate-400">
+                  <p className="text-sm font-semibold line-through" style={{ color: 'var(--ink2)' }}>
                     {bill.name}
                   </p>
-                  <p className="text-xs text-slate-400">Pagado · {formatFullDate(bill.dueDate)}</p>
+                  <p className="text-xs" style={{ color: 'var(--ink3)' }}>
+                    Pagado · {formatFullDate(bill.dueDate)}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-mono-num font-bold text-emerald-500">
+                  <span className="font-num text-sm font-bold" style={{ color: 'var(--ok)' }}>
                     {formatMoney(bill.amount, bill.currency, privacyMode)}
                   </span>
                   <button
                     onClick={() => unmarkBillPaid(bill.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500"
+                    className="p-1.5 rounded-full hover:bg-white/10"
+                    style={{ color: 'var(--warn)' }}
                     title="Volver a pendiente"
                   >
                     <RotateCcw className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => deleteBill(bill.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500"
+                    className="p-1.5 rounded-full hover:bg-white/10"
+                    style={{ color: 'var(--bad)' }}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -327,29 +315,33 @@ export const BillsView: React.FC = () => {
         </div>
       )}
 
-      {/* Create/Edit Bill Modal */}
+      {/* Create/Edit Modal */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? 'Editar Pago Programado' : 'Nueva Cuenta por Pagar'}
-        subtitle="Si es recurrente, al marcarlo pagado avanzará automáticamente al próximo período"
+        subtitle="Si es recurrente, al pagarlo avanzará automáticamente al próximo mes"
       >
         <form onSubmit={handleSave} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-semibold mb-1">Nombre del pago / servicio</label>
+            <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+              Nombre del pago / servicio
+            </label>
             <input
               type="text"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ej. Recibo de Luz, Alquiler, Netflix, Cuota auto..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm"
+              className="rb-input text-sm"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1">Monto estimado</label>
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                Monto estimado
+              </label>
               <input
                 type="number"
                 step="0.01"
@@ -358,16 +350,14 @@ export const BillsView: React.FC = () => {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-mono-num font-bold"
+                className="rb-input font-num font-bold text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Moneda</label>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as Currency)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm"
-              >
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                Moneda
+              </label>
+              <select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)} className="rb-input text-sm">
                 <option value="PEN">Soles (PEN)</option>
                 <option value="USD">Dólares (USD)</option>
                 <option value="COP">Pesos (COP)</option>
@@ -379,22 +369,16 @@ export const BillsView: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1">Fecha de vencimiento</label>
-              <input
-                type="date"
-                required
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm"
-              />
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                Fecha de vencimiento
+              </label>
+              <input type="date" required value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="rb-input text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Frecuencia</label>
-              <select
-                value={frequency}
-                onChange={(e) => setFrequency(e.target.value as BillFrequency)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm"
-              >
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                Frecuencia
+              </label>
+              <select value={frequency} onChange={(e) => setFrequency(e.target.value as BillFrequency)} className="rb-input text-sm">
                 {Object.entries(FREQ_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
@@ -406,12 +390,10 @@ export const BillsView: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1">Categoría</label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm"
-              >
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                Categoría
+              </label>
+              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="rb-input text-sm">
                 {expenseCategories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.icon} {c.name}
@@ -420,12 +402,10 @@ export const BillsView: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Cuenta habitual de pago</label>
-              <select
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm"
-              >
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                Cuenta habitual de pago
+              </label>
+              <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="rb-input text-sm">
                 {data.accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.icon} {a.name} ({a.currency})
@@ -436,20 +416,19 @@ export const BillsView: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold mb-1">Notas / Código de suministro</label>
+            <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+              Notas / Código de suministro
+            </label>
             <input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Ej. Nro. suministro 123456, débito automático..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm"
+              placeholder="Ej. Suministro 123456, débito automático..."
+              className="rb-input text-sm"
             />
           </div>
 
-          <button
-            type="submit"
-            className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold shadow-md"
-          >
+          <button type="submit" className="rb-btn w-full h-11 text-sm">
             {editing ? 'Guardar Cambios' : 'Guardar Cuenta por Pagar'}
           </button>
         </form>
@@ -460,11 +439,13 @@ export const BillsView: React.FC = () => {
         open={!!payingBill}
         onClose={() => setPayingBill(null)}
         title={`Pagar: ${payingBill?.name || ''}`}
-        subtitle="Se registrará automáticamente como gasto y se descontará de la cuenta elegida"
+        subtitle="Se registrará como gasto y se descontará de tu cuenta"
       >
         <form onSubmit={handleConfirmPay} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold mb-1">Monto exacto pagado</label>
+            <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+              Monto exacto pagado
+            </label>
             <input
               type="number"
               step="0.01"
@@ -472,17 +453,15 @@ export const BillsView: React.FC = () => {
               required
               value={payAmount}
               onChange={(e) => setPayAmount(e.target.value)}
-              className="w-full px-3.5 py-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-lg font-mono-num font-bold"
+              className="rb-input font-num text-xl font-extrabold py-3"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1">Cuenta con la que pagas</label>
-              <select
-                value={payAccountId}
-                onChange={(e) => setPayAccountId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm"
-              >
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                Cuenta de pago
+              </label>
+              <select value={payAccountId} onChange={(e) => setPayAccountId(e.target.value)} className="rb-input text-sm">
                 {data.accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.icon} {a.name} ({a.currency})
@@ -491,20 +470,13 @@ export const BillsView: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Fecha de pago</label>
-              <input
-                type="date"
-                required
-                value={payDate}
-                onChange={(e) => setPayDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm"
-              />
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                Fecha
+              </label>
+              <input type="date" required value={payDate} onChange={(e) => setPayDate(e.target.value)} className="rb-input text-sm" />
             </div>
           </div>
-          <button
-            type="submit"
-            className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold"
-          >
+          <button type="submit" className="rb-btn w-full h-11 text-sm">
             Confirmar Pago
           </button>
         </form>

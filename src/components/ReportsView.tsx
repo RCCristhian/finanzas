@@ -24,7 +24,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
   const toPrimary = (amt: number, cur = primaryCurrency) =>
     convertCurrency(amt, cur, primaryCurrency, data.settings);
 
-  // 12-month history
   const yearlyTrend = useMemo(() => {
     const arr = [];
     for (let i = 11; i >= 0; i--) {
@@ -40,7 +39,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
       const [y, mm] = m.split('-').map(Number);
       const label = new Date(y, mm - 1, 1).toLocaleDateString('es-PE', { month: 'short' });
       arr.push({
-        month: `${label.charAt(0).toUpperCase() + label.slice(1)}`,
+        month: label.charAt(0).toUpperCase() + label.slice(1).replace('.', ''),
         Ingresos: Math.round(ing * 100) / 100,
         Gastos: Math.round(gas * 100) / 100,
         Ahorro: Math.round((ing - gas) * 100) / 100,
@@ -70,7 +69,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
       .sort((a, b) => toPrimary(b.amount, b.currency) - toPrimary(a.amount, a.currency))
       .slice(0, 8);
 
-    // By account
     const accTotals: Record<string, number> = {};
     for (const e of expenses) {
       accTotals[e.accountId] = (accTotals[e.accountId] || 0) + toPrimary(e.amount, e.currency);
@@ -95,40 +93,37 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-            Reportes y Análisis
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Tendencias anuales, promedios diarios y mayores gastos del mes
-          </p>
-        </div>
-        <button
-          onClick={() => exportTransactionsCSV(data)}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-sm"
-        >
-          <Download className="w-4 h-4" /> Exportar Todo a Excel (CSV)
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs" style={{ color: 'var(--ink3)' }}>
+          Tendencias anuales, promedios diarios y desglose por medio de pago
+        </p>
+        <button onClick={() => exportTransactionsCSV(data)} className="rb-btn">
+          <Download className="w-4 h-4" /> Exportar Todo a Excel
         </button>
       </div>
 
-      {/* Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <p className="text-xs font-semibold uppercase text-slate-400">Gasto Promedio Diario</p>
-          <p className="text-xl font-extrabold font-mono-num text-rose-500 mt-1">
+        <div className="rb-card">
+          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+            Gasto Diario Prom.
+          </p>
+          <p className="font-num text-xl font-extrabold mt-2" style={{ color: 'var(--bad)' }}>
             {formatMoney(monthStats.avgDaily, primaryCurrency, privacyMode)}
           </p>
         </div>
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <p className="text-xs font-semibold uppercase text-slate-400">Movimientos del Mes</p>
-          <p className="text-xl font-extrabold font-mono-num text-slate-900 dark:text-white mt-1">
+        <div className="rb-card">
+          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+            Movimientos Mes
+          </p>
+          <p className="font-num text-xl font-extrabold mt-2" style={{ color: 'var(--ink)' }}>
             {monthStats.txCount}
           </p>
         </div>
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <p className="text-xs font-semibold uppercase text-slate-400">Ahorro Neto (12m)</p>
-          <p className="text-xl font-extrabold font-mono-num text-emerald-500 mt-1">
+        <div className="rb-card">
+          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+            Ahorro Neto (12m)
+          </p>
+          <p className="font-num text-xl font-extrabold mt-2" style={{ color: 'var(--ok)' }}>
             {formatMoney(
               yearlyTrend.reduce((s, r) => s + r.Ahorro, 0),
               primaryCurrency,
@@ -137,9 +132,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
             )}
           </p>
         </div>
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <p className="text-xs font-semibold uppercase text-slate-400">Tasa de Ahorro Mes</p>
-          <p className="text-xl font-extrabold font-mono-num text-sky-500 mt-1">
+        <div className="rb-card-hi">
+          <p className="text-xs font-medium text-white/80">Tasa de Ahorro Mes</p>
+          <p className="font-num text-2xl font-extrabold text-white mt-2">
             {monthStats.totalInc > 0
               ? `${Math.round(((monthStats.totalInc - monthStats.totalExp) / monthStats.totalInc) * 100)}%`
               : '0%'}
@@ -147,80 +142,83 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
         </div>
       </div>
 
-      {/* 12 Month Trend Area Chart */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-        <h3 className="font-bold text-slate-900 dark:text-white mb-1">
+      <div className="rb-box p-5">
+        <h3 className="text-sm font-bold mb-1" style={{ color: 'var(--ink)' }}>
           Evolución de 12 Meses (Ingresos vs Gastos)
         </h3>
-        <p className="text-xs text-slate-500 mb-4">Vista histórica anual en {primaryCurrency}</p>
+        <p className="text-xs mb-4" style={{ color: 'var(--ink3)' }}>
+          Curva histórica anual en {primaryCurrency}
+        </p>
         <div className="h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={yearlyTrend}>
               <defs>
                 <linearGradient id="incGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#7FD1A8" stopOpacity={0.42} />
+                  <stop offset="95%" stopColor="#7FD1A8" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="expGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#f43f5e" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#E0354F" stopOpacity={0.42} />
+                  <stop offset="95%" stopColor="#E0354F" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" vertical={false} />
-              <XAxis dataKey="month" tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" vertical={false} />
+              <XAxis dataKey="month" tick={{ fill: '#9c9a94', fontSize: 12 }} axisLine={false} tickLine={false} />
               <YAxis
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
+                tick={{ fill: '#9c9a94', fontSize: 11 }}
                 axisLine={false}
                 tickLine={false}
-                width={54}
+                width={52}
                 tickFormatter={(v) => (privacyMode ? '•••' : `${v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v}`)}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#0f172a',
-                  borderColor: '#1e293b',
-                  borderRadius: '12px',
-                  color: '#f8fafc',
+                  backgroundColor: '#141513',
+                  borderColor: 'rgba(255,255,255,0.18)',
+                  borderRadius: '14px',
+                  color: '#F4F2EE',
                   fontSize: '12px',
                 }}
                 formatter={(value) => formatMoney(Number(value || 0), primaryCurrency, privacyMode)}
               />
-              <Area type="monotone" dataKey="Ingresos" stroke="#10b981" strokeWidth={2.5} fill="url(#incGrad)" />
-              <Area type="monotone" dataKey="Gastos" stroke="#f43f5e" strokeWidth={2.5} fill="url(#expGrad)" />
+              <Area type="monotone" dataKey="Ingresos" stroke="#7FD1A8" strokeWidth={2.5} fill="url(#incGrad)" />
+              <Area type="monotone" dataKey="Gastos" stroke="#E0354F" strokeWidth={2.5} fill="url(#expGrad)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      {/* Top Expenses + Spending by Account */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-          <h3 className="font-bold text-slate-900 dark:text-white mb-3">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rb-box p-5">
+          <h3 className="text-sm font-bold mb-3" style={{ color: 'var(--ink)' }}>
             Mayores Gastos del Mes
           </h3>
           {monthStats.topExpenses.length === 0 ? (
-            <p className="text-xs text-slate-400 py-6 text-center">Sin gastos este mes</p>
+            <p className="text-xs py-6 text-center" style={{ color: 'var(--ink3)' }}>
+              Sin gastos este mes
+            </p>
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
               {monthStats.topExpenses.map((tx) => {
                 const cat = catMap.get(tx.categoryId);
                 return (
                   <div
                     key={tx.id}
-                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50"
+                    className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+                    style={{ borderColor: 'var(--line)' }}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="text-lg">{cat?.icon || '💸'}</span>
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        <p className="text-xs font-bold truncate" style={{ color: 'var(--ink)' }}>
                           {tx.description}
                         </p>
-                        <p className="text-[11px] text-slate-400">
+                        <p className="text-[11px]" style={{ color: 'var(--ink3)' }}>
                           {formatFullDate(tx.date)} · {cat?.name || 'Otros'}
                         </p>
                       </div>
                     </div>
-                    <span className="text-sm font-bold font-mono-num text-rose-500 shrink-0">
+                    <span className="font-num text-sm font-bold shrink-0" style={{ color: 'var(--bad)' }}>
                       {formatMoney(tx.amount, tx.currency, privacyMode)}
                     </span>
                   </div>
@@ -230,29 +228,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
           )}
         </div>
 
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-          <h3 className="font-bold text-slate-900 dark:text-white mb-3">
-            Gastos por Medio de Pago / Cuenta
+        <div className="rb-box p-5">
+          <h3 className="text-sm font-bold mb-3" style={{ color: 'var(--ink)' }}>
+            Gastos por Medio de Pago
           </h3>
           {monthStats.byAccount.length === 0 ? (
-            <p className="text-xs text-slate-400 py-6 text-center">Sin gastos este mes</p>
+            <p className="text-xs py-6 text-center" style={{ color: 'var(--ink3)' }}>
+              Sin gastos este mes
+            </p>
           ) : (
             <div className="space-y-3.5">
               {monthStats.byAccount.map((acc) => (
                 <div key={acc.id}>
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  <div className="flex justify-between text-xs mb-1.5">
+                    <span className="font-semibold" style={{ color: 'var(--ink)' }}>
                       {acc.icon} {acc.name}
                     </span>
-                    <span className="font-mono-num font-bold">
+                    <span className="font-num font-bold" style={{ color: 'var(--ink2)' }}>
                       {formatMoney(acc.total, primaryCurrency, privacyMode)} ({acc.pct}%)
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-sky-500"
-                      style={{ width: `${acc.pct}%` }}
-                    />
+                  <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--line)' }}>
+                    <div className="h-full rounded-full" style={{ width: `${acc.pct}%`, background: 'var(--hanko-hi)' }} />
                   </div>
                 </div>
               ))}

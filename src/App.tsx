@@ -13,13 +13,10 @@ import {
   Plus,
   Eye,
   EyeOff,
-  Sun,
-  Moon,
   ChevronLeft,
   ChevronRight,
-  Cloud,
-  CloudOff,
   RefreshCw,
+  Sun,
   Menu,
   X,
 } from 'lucide-react';
@@ -39,29 +36,38 @@ import { SettingsSyncView } from './components/SettingsSyncView';
 import { TransactionModal } from './components/TransactionModal';
 import { PinLockScreen } from './components/PinLockScreen';
 
-const NAV_ITEMS: Array<{
+interface NavEntry {
   id: NavTab;
   label: string;
   shortLabel: string;
+  group: 'GENERAL' | 'OPERACIÓN' | 'PLANIFICACIÓN' | 'SISTEMA';
   icon: React.FC<{ className?: string }>;
-}> = [
-  { id: 'dashboard', label: 'Resumen', shortLabel: 'Inicio', icon: LayoutDashboard },
-  { id: 'transactions', label: 'Movimientos', shortLabel: 'Movs', icon: ArrowLeftRight },
-  { id: 'bills', label: 'Por Pagar', shortLabel: 'Pagos', icon: CalendarClock },
-  { id: 'incomes', label: 'Sueldos e Ingresos', shortLabel: 'Sueldos', icon: Briefcase },
-  { id: 'accounts', label: 'Cuentas y Tarjetas', shortLabel: 'Cuentas', icon: Wallet },
-  { id: 'budgets', label: 'Presupuestos', shortLabel: 'Topes', icon: Target },
-  { id: 'debts', label: 'Deudas y Cobros', shortLabel: 'Deudas', icon: HandCoins },
-  { id: 'goals', label: 'Metas de Ahorro', shortLabel: 'Metas', icon: Trophy },
-  { id: 'reports', label: 'Reportes', shortLabel: 'Reportes', icon: BarChart3 },
-  { id: 'settings', label: 'Nube y Ajustes', shortLabel: 'Ajustes', icon: Settings },
+}
+
+const NAV_ITEMS: NavEntry[] = [
+  { id: 'dashboard', label: 'Resumen', shortLabel: 'Inicio', group: 'GENERAL', icon: LayoutDashboard },
+  { id: 'transactions', label: 'Movimientos', shortLabel: 'Movs', group: 'GENERAL', icon: ArrowLeftRight },
+  { id: 'reports', label: 'Reportes', shortLabel: 'Reportes', group: 'GENERAL', icon: BarChart3 },
+
+  { id: 'bills', label: 'Por Pagar', shortLabel: 'Pagos', group: 'OPERACIÓN', icon: CalendarClock },
+  { id: 'incomes', label: 'Sueldos e Ingresos', shortLabel: 'Sueldos', group: 'OPERACIÓN', icon: Briefcase },
+  { id: 'accounts', label: 'Cuentas y Tarjetas', shortLabel: 'Cuentas', group: 'OPERACIÓN', icon: Wallet },
+
+  { id: 'budgets', label: 'Presupuestos', shortLabel: 'Topes', group: 'PLANIFICACIÓN', icon: Target },
+  { id: 'debts', label: 'Deudas y Cobros', shortLabel: 'Deudas', group: 'PLANIFICACIÓN', icon: HandCoins },
+  { id: 'goals', label: 'Metas de Ahorro', shortLabel: 'Metas', group: 'PLANIFICACIÓN', icon: Trophy },
+
+  { id: 'settings', label: 'Ajustes y Datos', shortLabel: 'Ajustes', group: 'SISTEMA', icon: Settings },
 ];
 
+const GROUPS: Array<NavEntry['group']> = ['GENERAL', 'OPERACIÓN', 'PLANIFICACIÓN', 'SISTEMA'];
+
 const AppShell: React.FC = () => {
-  const { data, syncConfig, syncStatus, toast, updateSettings, syncNow } = useFinance();
+  const { data, syncStatus, lastSyncedAt, toast, updateSettings, syncNow } = useFinance();
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
+  const [collapsed, setCollapsed] = useState(false);
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [txDefaultType, setTxDefaultType] = useState<TransactionType>('expense');
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -69,6 +75,8 @@ const AppShell: React.FC = () => {
   const [pinUnlocked, setPinUnlocked] = useState(false);
 
   const pendingBillsCount = data.bills.filter((b) => b.status === 'pending').length;
+  const isLight = data.settings.theme === 'light';
+  const activeNav = NAV_ITEMS.find((n) => n.id === activeTab);
 
   const openNewTx = (type: TransactionType = 'expense') => {
     setEditingTx(null);
@@ -91,197 +99,309 @@ const AppShell: React.FC = () => {
     );
   }
 
+  const railWidth = collapsed ? 70 : 262;
+  const initials = (data.settings.userName || 'CF')
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800/80 z-30">
-        <div className="px-5 py-5 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800/80">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white font-black text-base shadow-lg shadow-emerald-500/20">
-            S/
+    <div className="min-h-screen relative overflow-hidden">
+      {/* Ray-B Ambient Architectural Backdrop */}
+      <div className="rb-bg" />
+
+      {/* DESKTOP / TABLET FLOATING GLASS SIDEBAR RAIL */}
+      <aside
+        className="hidden lg:flex lg:flex-col rb-glass rb-rail-bleed fixed left-[14px] top-[14px] bottom-[14px] rounded-[30px] p-3 z-30 transition-[width] duration-300 ease-out"
+        style={{ width: `${railWidth}px` }}
+      >
+        {/* Signature Ray-B Floating Collapse Arrow on Right Edge */}
+        <button
+          onClick={() => setCollapsed((c) => !c)}
+          title={collapsed ? 'Expandir menú' : 'Plegar menú'}
+          className="absolute z-20 top-1/2 -translate-y-1/2 -right-[17px] w-[34px] h-[34px] rounded-full flex items-center justify-center transition-transform hover:scale-110"
+          style={{
+            background: isLight ? '#1C1D1A' : 'rgba(18,19,17,0.9)',
+            color: '#F4F2EE',
+            border: '2px solid rgba(255,255,255,0.88)',
+            boxShadow: '0 6px 20px rgba(0,0,0,0.42), 0 0 0 4px rgba(181,18,44,0.2)',
+          }}
+        >
+          {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+        </button>
+
+        {/* Brand Header with Japanese Hanko Crimson Seal */}
+        <div className={`relative z-10 flex items-center gap-3 px-1 pb-3 ${collapsed ? 'justify-center' : ''}`}>
+          <div className="rb-seal">
+            財<br />務
           </div>
-          <div className="min-w-0">
-            <h1 className="font-extrabold text-base tracking-tight truncate">Control Finanzas</h1>
-            <p className="text-[11px] text-slate-400 truncate">{data.settings.userName}</p>
-          </div>
+          {!collapsed && (
+            <div className="min-w-0">
+              <div className="font-extrabold text-[16px] tracking-wide flex items-center gap-0.5 leading-tight">
+                FINANZAS<span style={{ color: 'var(--hanko-hi)' }}>.</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[11.5px] mt-0.5" style={{ color: 'var(--ink3)' }}>
+                <span
+                  className={`w-2 h-2 rounded-full ${syncStatus === 'synced' ? 'rb-live-dot' : ''}`}
+                  style={{
+                    background:
+                      syncStatus === 'error'
+                        ? 'var(--bad)'
+                        : syncStatus === 'offline'
+                          ? 'var(--warn)'
+                          : 'var(--ok)',
+                  }}
+                />
+                <span className="truncate">
+                  {syncStatus === 'syncing'
+                    ? 'Sincronizando...'
+                    : syncStatus === 'offline'
+                      ? 'Modo sin conexión'
+                      : syncStatus === 'error'
+                        ? 'Reintentando...'
+                        : 'En vivo · Multi-equipo'}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="p-3">
+        {/* Primary Crimson Pill CTA */}
+        <div className="relative z-10 mb-2">
           <button
             onClick={() => openNewTx('expense')}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold shadow-md shadow-emerald-500/20 transition-all active:scale-[0.98]"
+            title="Nuevo movimiento"
+            className={`rb-btn w-full ${collapsed ? 'px-0' : ''}`}
           >
-            <Plus className="w-4 h-4" /> Nuevo Movimiento
+            <Plus className="w-4 h-4 shrink-0" />
+            {!collapsed && <span>Nuevo movimiento</span>}
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-1 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
+        {/* Grouped Pill Navigation */}
+        <nav className="relative z-10 flex-1 min-h-0 overflow-y-auto rb-scroll-hide py-1 space-y-0.5">
+          {GROUPS.map((group) => {
+            const items = NAV_ITEMS.filter((i) => i.group === group);
             return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                  active
-                    ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {item.id === 'bills' && pendingBillsCount > 0 && (
-                  <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-500">
-                    {pendingBillsCount}
-                  </span>
+              <div key={group}>
+                {!collapsed ? (
+                  <div
+                    className="px-3 pt-3 pb-1 text-[10px] font-bold tracking-[0.14em] uppercase"
+                    style={{ color: 'var(--ink3)' }}
+                  >
+                    {group}
+                  </div>
+                ) : (
+                  <div className="my-2 mx-2 h-px" style={{ background: 'var(--line)' }} />
                 )}
-              </button>
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => setActiveTab(item.id)}
+                      title={item.label}
+                      data-active={active ? 'true' : 'false'}
+                      className={`rb-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+                    >
+                      <Icon className="w-[18px] h-[18px] shrink-0" />
+                      {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+                      {!collapsed && item.id === 'bills' && pendingBillsCount > 0 && (
+                        <span
+                          className="min-w-[21px] h-[20px] px-1.5 rounded-full text-[11px] font-bold grid place-items-center text-white"
+                          style={{ background: 'var(--hanko)' }}
+                        >
+                          {pendingBillsCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>
 
-        {/* Cloud Sync Footer Status */}
-        <div className="p-3 border-t border-slate-100 dark:border-slate-800/80">
+        {/* Footer: Ray-B Light/Dark Switch + User Pill */}
+        <div className="relative z-10 pt-2.5 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
           <button
-            onClick={() => (syncConfig ? syncNow('auto') : setActiveTab('settings'))}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs hover:border-emerald-500/40 transition-colors"
+            onClick={() => updateSettings({ theme: isLight ? 'dark' : 'light' })}
+            className={`rb-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+            title="Cambiar modo claro / oscuro"
           >
-            <span className="flex items-center gap-2 min-w-0">
-              {syncStatus === 'syncing' ? (
-                <RefreshCw className="w-4 h-4 text-sky-500 animate-spin shrink-0" />
-              ) : syncConfig ? (
-                <Cloud className="w-4 h-4 text-emerald-500 shrink-0" />
-              ) : (
-                <CloudOff className="w-4 h-4 text-slate-400 shrink-0" />
-              )}
-              <span className="truncate font-medium text-slate-600 dark:text-slate-300">
-                {syncStatus === 'syncing'
-                  ? 'Sincronizando...'
-                  : syncConfig
-                    ? syncStatus === 'error'
-                      ? 'Error de nube'
-                      : 'Nube activa'
-                    : 'Conectar nube'}
-              </span>
-            </span>
-            {syncConfig && <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />}
+            <Sun className="w-[18px] h-[18px] shrink-0" />
+            {!collapsed && (
+              <>
+                <span className="flex-1">Modo claro</span>
+                <span className="rb-switch-track" data-on={isLight ? 'true' : 'false'} />
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('settings')}
+            className={`w-full flex items-center gap-2.5 p-1.5 rounded-full transition-colors ${
+              collapsed ? 'justify-center' : ''
+            }`}
+            style={{ background: 'var(--glass2)' }}
+          >
+            <div
+              className="w-9 h-9 rounded-full relative flex items-center justify-center text-xs font-extrabold text-white shrink-0"
+              style={{
+                background: 'var(--hanko)',
+                boxShadow: '0 0 0 2px rgba(255,255,255,0.22)',
+              }}
+            >
+              {initials}
+              <span
+                className="absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full border-2"
+                style={{ background: '#3DD68C', borderColor: isLight ? '#fff' : '#161715' }}
+              />
+            </div>
+            {!collapsed && (
+              <div className="min-w-0 text-left leading-tight">
+                <p className="text-xs font-bold truncate" style={{ color: 'var(--ink)' }}>
+                  {data.settings.userName}
+                </p>
+                <p className="text-[11px] truncate" style={{ color: 'var(--ink3)' }}>
+                  {data.settings.primaryCurrency} · En vivo
+                </p>
+              </div>
+            )}
           </button>
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        {/* Top Header */}
-        <header className="sticky top-0 z-20 safe-pt bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80">
-          <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
-            {/* Left: Mobile Logo / Month selector */}
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <button
-                onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden p-2 -ml-1 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                aria-label="Menú"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
+      {/* FLOATING GLASS MAIN PANEL */}
+      <div
+        className="rb-glass rb-main-panel fixed top-[8px] left-[8px] right-[8px] bottom-[82px] lg:top-[14px] lg:right-[14px] lg:bottom-[14px] rounded-[24px] lg:rounded-[30px] flex flex-col overflow-hidden z-20 transition-[left] duration-300 ease-out"
+        style={{ ['--rail-left' as string]: `${railWidth + 28}px` }}
+      >
+        <style>{`@media (min-width: 1024px) { .rb-main-panel { left: var(--rail-left) !important; } }`}</style>
 
-              {/* Month Navigator */}
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1">
-                <button
-                  onClick={() => setSelectedMonth((m) => shiftMonth(m, -1))}
-                  className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 text-slate-500"
-                  aria-label="Mes anterior"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setSelectedMonth(getCurrentMonthKey())}
-                  className="px-2 sm:px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap"
-                  title="Volver al mes actual"
-                >
-                  {formatMonthLabel(selectedMonth)}
-                </button>
-                <button
-                  onClick={() => setSelectedMonth((m) => shiftMonth(m, 1))}
-                  className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 text-slate-500"
-                  aria-label="Mes siguiente"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+        {/* Glass Panel Top Header */}
+        <header
+          className="relative z-10 flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 py-3.5 shrink-0"
+          style={{ borderBottom: '1px solid var(--line)' }}
+        >
+          {/* Left: Title + Editorial Subline */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="lg:hidden rb-seal" style={{ width: 28, height: 34, fontSize: 11 }}>
+              財<br />務
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-[22px] font-extrabold tracking-tight leading-tight truncate">
+                {activeTab === 'dashboard'
+                  ? `Hola, ${data.settings.userName}`
+                  : activeNav?.label || 'Finanzas'}
+              </h1>
+              <p className="hidden sm:block text-xs mt-0.5 truncate" style={{ color: 'var(--ink3)' }}>
+                {activeTab === 'dashboard'
+                  ? 'Resumen patrimonial en vivo · sincronizado automáticamente en todos tus dispositivos'
+                  : 'Cambios guardados al instante en la nube'}
+              </p>
+            </div>
+          </div>
+
+          {/* Right: Month Switcher + Live Chip + Privacy + Quick CTA */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            {/* Month Pill Navigator */}
+            <div
+              className="flex items-center gap-0.5 p-1 rounded-full"
+              style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
+            >
+              <button
+                onClick={() => setSelectedMonth((m) => shiftMonth(m, -1))}
+                className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10"
+                aria-label="Mes anterior"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setSelectedMonth(getCurrentMonthKey())}
+                className="px-2 sm:px-2.5 text-xs font-bold whitespace-nowrap"
+                title="Volver al mes actual"
+              >
+                {formatMonthLabel(selectedMonth)}
+              </button>
+              <button
+                onClick={() => setSelectedMonth((m) => shiftMonth(m, 1))}
+                className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10"
+                aria-label="Mes siguiente"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
 
-            {/* Right controls */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              {/* Mobile/Tablet Cloud Sync Button */}
-              <button
-                onClick={() => (syncConfig ? syncNow('auto') : setActiveTab('settings'))}
-                className={`p-2 rounded-xl border transition-colors ${
-                  syncConfig
-                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-400 hover:text-sky-500'
-                }`}
-                title={syncConfig ? 'Sincronizar ahora' : 'Configurar sincronización nube'}
-              >
-                {syncStatus === 'syncing' ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : syncConfig ? (
-                  <Cloud className="w-4 h-4" />
-                ) : (
-                  <CloudOff className="w-4 h-4" />
-                )}
-              </button>
+            {/* Live Sync Status Pill */}
+            <button
+              onClick={() => syncNow('pull', false)}
+              className={`rb-tag cursor-pointer h-9 px-3 ${
+                syncStatus === 'error'
+                  ? 'rb-tag-bad'
+                  : syncStatus === 'offline'
+                    ? 'rb-tag-warn'
+                    : 'rb-tag-ok'
+              }`}
+              title={
+                lastSyncedAt
+                  ? `Última sincronización: ${new Date(lastSyncedAt).toLocaleTimeString('es-PE')} — clic para actualizar`
+                  : 'Clic para sincronizar ahora'
+              }
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">
+                {syncStatus === 'syncing'
+                  ? 'Guardando'
+                  : syncStatus === 'offline'
+                    ? 'Offline'
+                    : syncStatus === 'error'
+                      ? 'Reintentar'
+                      : 'En vivo'}
+              </span>
+            </button>
 
-              {/* Privacy Mode Toggle */}
-              <button
-                onClick={() => updateSettings({ privacyMode: !data.settings.privacyMode })}
-                className={`p-2 rounded-xl border transition-colors ${
-                  data.settings.privacyMode
-                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-500'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                }`}
-                title={data.settings.privacyMode ? 'Mostrar montos' : 'Ocultar montos (Privacidad)'}
-              >
-                {data.settings.privacyMode ? (
-                  <EyeOff className="w-4 h-4" />
-                ) : (
-                  <Eye className="w-4 h-4" />
-                )}
-              </button>
+            {/* Privacy Mode Toggle */}
+            <button
+              onClick={() => updateSettings({ privacyMode: !data.settings.privacyMode })}
+              className="w-9 h-9 rounded-full flex items-center justify-center transition-colors"
+              style={{
+                background: data.settings.privacyMode ? 'var(--warn-bg)' : 'var(--glass2)',
+                border: '1px solid var(--line)',
+                color: data.settings.privacyMode ? 'var(--warn)' : 'var(--ink2)',
+              }}
+              title={data.settings.privacyMode ? 'Mostrar montos' : 'Ocultar montos'}
+            >
+              {data.settings.privacyMode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
 
-              {/* Theme Toggle */}
-              <button
-                onClick={() =>
-                  updateSettings({ theme: data.settings.theme === 'dark' ? 'light' : 'dark' })
-                }
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                title="Cambiar tema"
-              >
-                {data.settings.theme === 'dark' ? (
-                  <Sun className="w-4 h-4" />
-                ) : (
-                  <Moon className="w-4 h-4" />
-                )}
-              </button>
+            {/* Mobile Theme Toggle */}
+            <button
+              onClick={() => updateSettings({ theme: isLight ? 'dark' : 'light' })}
+              className="lg:hidden w-9 h-9 rounded-full flex items-center justify-center"
+              style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ink2)' }}
+              title="Cambiar modo claro/oscuro"
+            >
+              <Sun className="w-4 h-4" />
+            </button>
 
-              {/* Quick Add Button */}
-              <button
-                onClick={() => openNewTx('expense')}
-                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold shadow-sm"
-              >
-                <Plus className="w-4 h-4" />
-                <span className="hidden sm:inline">Registrar</span>
-              </button>
-            </div>
+            {/* Quick Register */}
+            <button onClick={() => openNewTx('expense')} className="rb-btn h-9 px-3.5 text-xs">
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Registrar</span>
+            </button>
           </div>
         </header>
 
-        {/* Main Viewport */}
-        <main className="flex-1 px-4 sm:px-6 py-5 pb-24 lg:pb-10 max-w-7xl w-full mx-auto">
+        {/* Scrollable Content Viewport */}
+        <main className="relative z-10 flex-1 min-h-0 overflow-y-auto rb-scroll px-4 sm:px-6 py-5">
           {activeTab === 'dashboard' && (
             <DashboardView
               selectedMonth={selectedMonth}
+              onSelectMonth={setSelectedMonth}
               onNavigate={setActiveTab}
               onOpenNewTx={openNewTx}
             />
@@ -304,14 +424,14 @@ const AppShell: React.FC = () => {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 safe-pb">
-        <div className="grid grid-cols-5 h-16">
+      {/* MOBILE FLOATING GLASS DOCK (like ray-b.com/admin mobile bar) */}
+      <nav className="lg:hidden rb-glass fixed left-[10px] right-[10px] bottom-[10px] h-[64px] rounded-[26px] px-1.5 z-30 flex items-center safe-pb">
+        <div className="relative z-10 grid grid-cols-5 w-full items-center gap-0.5">
           {[
             NAV_ITEMS[0], // Inicio
             NAV_ITEMS[1], // Movs
-            NAV_ITEMS[2], // Pagos
-            NAV_ITEMS[4], // Cuentas
+            NAV_ITEMS[3], // Pagos
+            NAV_ITEMS[5], // Cuentas
           ].map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -319,60 +439,83 @@ const AppShell: React.FC = () => {
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold relative ${
-                  active ? 'text-emerald-500' : 'text-slate-400'
-                }`}
+                className="flex flex-col items-center justify-center gap-0.5 h-[50px] rounded-[18px] text-[10px] font-semibold relative transition-all"
+                style={
+                  active
+                    ? {
+                        background: 'var(--glass3)',
+                        color: 'var(--ink)',
+                        boxShadow: 'inset 0 0 0 1px var(--edge)',
+                      }
+                    : { color: 'var(--ink3)' }
+                }
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="w-[19px] h-[19px]" />
                 <span>{item.shortLabel}</span>
                 {item.id === 'bills' && pendingBillsCount > 0 && (
-                  <span className="absolute top-2 right-4 w-2 h-2 rounded-full bg-amber-500" />
+                  <span
+                    className="absolute top-2 right-3 w-2 h-2 rounded-full"
+                    style={{ background: 'var(--hanko-hi)' }}
+                  />
                 )}
               </button>
             );
           })}
           <button
             onClick={() => setMobileMenuOpen(true)}
-            className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold ${
+            className="flex flex-col items-center justify-center gap-0.5 h-[50px] rounded-[18px] text-[10px] font-semibold"
+            style={
               ['incomes', 'budgets', 'debts', 'goals', 'reports', 'settings'].includes(activeTab)
-                ? 'text-emerald-500'
-                : 'text-slate-400'
-            }`}
+                ? {
+                    background: 'var(--glass3)',
+                    color: 'var(--ink)',
+                    boxShadow: 'inset 0 0 0 1px var(--edge)',
+                  }
+                : { color: 'var(--ink3)' }
+            }
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="w-[19px] h-[19px]" />
             <span>Más</span>
           </button>
         </div>
       </nav>
 
-      {/* Mobile Slide-Over Drawer */}
+      {/* MOBILE GLASS SHEET MENU */}
       {mobileMenuOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex"
+          className="lg:hidden fixed inset-0 z-50 flex items-end justify-center p-3"
+          style={{ background: 'rgba(8,9,7,0.65)', backdropFilter: 'blur(8px)' }}
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
-            className="w-72 max-w-[82vw] bg-white dark:bg-slate-900 h-full flex flex-col shadow-2xl"
+            className="rb-glass w-full max-w-md max-h-[82vh] rounded-[28px] overflow-hidden flex flex-col"
+            style={{ background: 'var(--glass-strong)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white font-black text-sm">
-                  S/
+            <div
+              className="px-5 py-4 flex items-center justify-between"
+              style={{ borderBottom: '1px solid var(--line)' }}
+            >
+              <div className="flex items-center gap-3">
+                <div className="rb-seal" style={{ width: 30, height: 36, fontSize: 11 }}>
+                  財<br />務
                 </div>
                 <div>
-                  <p className="font-bold text-sm">Control Finanzas</p>
-                  <p className="text-[11px] text-slate-400">{data.settings.userName}</p>
+                  <p className="font-extrabold text-sm tracking-wide">FINANZAS.</p>
+                  <p className="text-[11px]" style={{ color: 'var(--ink3)' }}>
+                    Todas las secciones · En vivo
+                  </p>
                 </div>
               </div>
               <button
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400"
+                className="w-9 h-9 rounded-full flex items-center justify-center"
+                style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-3 space-y-1">
+            <div className="p-3 overflow-y-auto rb-scroll grid grid-cols-2 gap-2">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -383,21 +526,18 @@ const AppShell: React.FC = () => {
                       setActiveTab(item.id);
                       setMobileMenuOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-xl text-sm font-medium ${
+                    className="flex items-center gap-2.5 p-3 rounded-2xl text-left text-xs font-semibold transition-all"
+                    style={
                       active
-                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
+                        ? {
+                            background: 'linear-gradient(145deg, rgba(224,53,79,0.8), rgba(181,18,44,0.45))',
+                            color: '#fff',
+                          }
+                        : { background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ink)' }
+                    }
                   >
-                    <span className="flex items-center gap-3">
-                      <Icon className="w-4 h-4" />
-                      {item.label}
-                    </span>
-                    {item.id === 'bills' && pendingBillsCount > 0 && (
-                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-500">
-                        {pendingBillsCount}
-                      </span>
-                    )}
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
                   </button>
                 );
               })}
@@ -417,19 +557,25 @@ const AppShell: React.FC = () => {
         defaultType={txDefaultType}
       />
 
-      {/* Toast Notification */}
+      {/* Ray-B Floating Glass Toast */}
       {toast && (
-        <div className="fixed bottom-20 lg:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-50 flex justify-center sm:justify-end pointer-events-none">
+        <div className="fixed bottom-24 lg:bottom-7 left-1/2 -translate-x-1/2 z-[60] pointer-events-none max-w-[calc(100vw-32px)]">
           <div
-            className={`px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold shadow-xl border backdrop-blur-md ${
-              toast.tone === 'error'
-                ? 'bg-rose-950/95 border-rose-500/40 text-rose-100'
-                : toast.tone === 'info'
-                  ? 'bg-slate-900/95 border-slate-700 text-slate-100'
-                  : 'bg-emerald-950/95 border-emerald-500/40 text-emerald-100'
-            }`}
+            className="rb-glass px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-2"
+            style={{ background: 'var(--glass-strong)' }}
           >
-            {toast.text}
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{
+                background:
+                  toast.tone === 'error'
+                    ? 'var(--bad)'
+                    : toast.tone === 'info'
+                      ? 'var(--blue)'
+                      : 'var(--ok)',
+              }}
+            />
+            <span>{toast.text}</span>
           </div>
         </div>
       )}

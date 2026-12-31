@@ -1,28 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   TrendingUp,
   TrendingDown,
   Wallet,
   CalendarClock,
-  ArrowRight,
+  ArrowUpRight,
   CheckCircle2,
   AlertTriangle,
   Sparkles,
-  Cloud,
-  Plus,
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  CartesianGrid,
-} from 'recharts';
 import { useFinance } from '../context/FinanceContext';
 import { NavTab, TransactionType } from '../types';
 import {
@@ -35,17 +21,21 @@ import {
 
 interface DashboardViewProps {
   selectedMonth: string;
+  onSelectMonth: (m: string) => void;
   onNavigate: (tab: NavTab) => void;
   onOpenNewTx: (type?: TransactionType) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   selectedMonth,
+  onSelectMonth,
   onNavigate,
   onOpenNewTx,
 }) => {
-  const { data, syncConfig, payBill, loadDemoDataset, updateSettings } = useFinance();
+  const { data, payBill } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
+  const [chartMode, setChartMode] = useState<'flow' | 'expense'>('flow');
+  const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
 
   const toPrimary = (amount: number, cur = primaryCurrency) =>
     convertCurrency(amount, cur, primaryCurrency, data.settings);
@@ -72,7 +62,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [data.accounts, data.debts, data.settings]);
 
-  // Selected Month Income, Expense, Balance
+  // Month breakdown
   const { monthIncome, monthExpense, prevMonthExpense, categoryBreakdown } = useMemo(() => {
     const prevMonth = shiftMonth(selectedMonth, -1);
     let inc = 0;
@@ -94,14 +84,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
 
     const catMap = new Map(data.categories.map((c) => [c.id, c]));
+    // Curated architectural palette for donut slices
+    const palette = ['#E0354F', '#7FD1A8', '#F0B866', '#9DB8F0', '#C49BDF', '#E58A54', '#72C2C2'];
     const breakdown = Object.entries(catTotals)
-      .map(([catId, total]) => {
+      .map(([catId, total], idx) => {
         const cat = catMap.get(catId);
         return {
           id: catId,
           name: cat?.name || 'Otros',
           icon: cat?.icon || '📦',
-          color: cat?.color || '#64748b',
+          color: palette[idx % palette.length],
           value: Math.round(total * 100) / 100,
         };
       })
@@ -115,7 +107,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [data.transactions, data.categories, selectedMonth, data.settings]);
 
-  // Pending bills for the selected month or overdue
+  // Pending bills
   const upcomingBills = useMemo(() => {
     return data.bills
       .filter((b) => b.status === 'pending')
@@ -133,13 +125,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const realDisposable = monthBalance - pendingBillsThisMonth;
   const savingsRate = monthIncome > 0 ? Math.round((monthBalance / monthIncome) * 100) : 0;
 
-  // Last 6 months cashflow chart
-  const cashflowChart = useMemo(() => {
-    const months: string[] = [];
-    for (let i = 5; i >= 0; i--) {
-      months.push(shiftMonth(selectedMonth, -i));
-    }
-    return months.map((m) => {
+  // Last 8 months for Ray-B glowing vertical glass bars
+  const barSeries = useMemo(() => {
+    const arr = [];
+    for (let i = 7; i >= 0; i--) {
+      const m = shiftMonth(selectedMonth, -i);
       let ing = 0;
       let gas = 0;
       for (const tx of data.transactions) {
@@ -149,16 +139,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         if (tx.type === 'expense') gas += val;
       }
       const [y, mm] = m.split('-').map(Number);
-      const label = new Date(y, mm - 1, 1).toLocaleDateString('es-PE', { month: 'short' });
-      return {
-        month: label.charAt(0).toUpperCase() + label.slice(1),
-        Ingresos: Math.round(ing * 100) / 100,
-        Gastos: Math.round(gas * 100) / 100,
-      };
-    });
-  }, [data.transactions, selectedMonth, data.settings]);
+      const short = new Date(y, mm - 1, 1).toLocaleDateString('es-PE', { month: 'short' });
+      arr.push({
+        key: m,
+        label: short.charAt(0).toUpperCase() + short.slice(1).replace('.', ''),
+        income: Math.round(ing * 100) / 100,
+        expense: Math.round(gas * 100) / 100,
+        net: Math.round((ing - gas) * 100) / 100,
+        isCurrent: m === selectedMonth,
+      });
+    }
+    const maxVal = Math.max(
+      1,
+      ...arr.map((a) => (chartMode === 'flow' ? Math.max(a.income, a.expense) : a.expense))
+    );
+    return { items: arr, maxVal };
+  }, [data.transactions, selectedMonth, data.settings, chartMode]);
 
-  // Budget progress
+  // CSS Conic Gradient for crisp Ray-B Glass Donut
+  const donutGradient = useMemo(() => {
+    if (categoryBreakdown.length === 0 || monthExpense <= 0) {
+      return 'conic-gradient(var(--line) 0deg 360deg)';
+    }
+    let accDeg = 0;
+    const stops = categoryBreakdown.map((c) => {
+      const deg = (c.value / monthExpense) * 360;
+      const start = accDeg;
+      accDeg += deg;
+      return `${c.color} ${start.toFixed(1)}deg ${accDeg.toFixed(1)}deg`;
+    });
+    return `conic-gradient(${stops.join(', ')})`;
+  }, [categoryBreakdown, monthExpense]);
+
+  // Budgets
   const budgetStatuses = useMemo(() => {
     const catMap = new Map(data.categories.map((c) => [c.id, c]));
     return data.budgets
@@ -192,390 +205,352 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       .slice(0, 6);
   }, [data.transactions]);
 
-  const isEmptyState = data.transactions.length === 0 && !data.settings.dismissedWelcome;
   const expDeltaPct =
     prevMonthExpense > 0
       ? Math.round(((monthExpense - prevMonthExpense) / prevMonthExpense) * 100)
       : null;
 
+  const activeBarItem =
+    barSeries.items.find((i) => i.key === hoveredMonth) ||
+    barSeries.items[barSeries.items.length - 1];
+
   return (
-    <div className="space-y-5">
-      {/* Welcome Onboarding Banner if empty */}
-      {isEmptyState && (
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-500/15 via-teal-500/10 to-sky-500/15 border border-emerald-500/30 p-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                <Sparkles className="w-4 h-4" /> Bienvenido a tu Control Financiero
-              </div>
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-                Todo listo para llevar el control exacto de tu dinero
-              </h2>
-              <p className="text-sm text-slate-600 dark:text-slate-300 max-w-2xl">
-                Empieza agregando tu sueldo, tus cuentas o tu primer gasto. También puedes conectar la{' '}
-                <strong>Sincronización en la Nube</strong> para verlo en tu celular, tablet y PC al instante.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2 shrink-0">
-              <button
-                onClick={() => onOpenNewTx('income')}
-                className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold shadow-sm"
-              >
-                + Registrar Sueldo / Ingreso
-              </button>
-              <button
-                onClick={loadDemoDataset}
-                className="px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-sm font-semibold"
-              >
-                Probar con datos de ejemplo
-              </button>
-              <button
-                onClick={() => updateSettings({ dismissedWelcome: true })}
-                className="px-3 py-2.5 rounded-xl text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
-              >
-                Ocultar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Cloud Sync Promo Banner if not connected yet */}
-      {!syncConfig && (
-        <button
-          onClick={() => onNavigate('settings')}
-          className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-sky-500/10 hover:bg-sky-500/15 border border-sky-500/25 text-left transition-colors"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-sky-500/20 flex items-center justify-center shrink-0">
-              <Cloud className="w-5 h-5 text-sky-500 dark:text-sky-400" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                ¿Quieres consultar tus finanzas en tu celular, tablet y PC?
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                Activa tu bóveda privada en la nube con código QR en 1 minuto (100% gratis y privado).
-              </p>
-            </div>
-          </div>
-          <span className="shrink-0 text-xs font-bold text-sky-600 dark:text-sky-400 flex items-center gap-1">
-            Conectar <ArrowRight className="w-3.5 h-3.5" />
-          </span>
-        </button>
-      )}
-
-      {/* 4 Main KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Patrimonio Neto */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Patrimonio Neto
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
-              <Wallet className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-2xl font-extrabold font-mono-num text-slate-900 dark:text-white">
-            {formatMoney(netWorth, primaryCurrency, privacyMode)}
-          </p>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Activos: {formatMoney(totalAssets, primaryCurrency, privacyMode, true)}</span>
-            {(totalCardDebt + totalOtherDebts) > 0 && (
-              <span className="text-rose-500 font-medium">
-                Deuda: {formatMoney(totalCardDebt + totalOtherDebts, primaryCurrency, privacyMode, true)}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Ingresos del mes */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Ingresos del Mes
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-teal-500/10 text-teal-500 flex items-center justify-center">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-2xl font-extrabold font-mono-num text-emerald-600 dark:text-emerald-400">
-            {formatMoney(monthIncome, primaryCurrency, privacyMode)}
-          </p>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Sueldos, bonos y extras</span>
-            <button
-              onClick={() => onOpenNewTx('income')}
-              className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
-            >
-              + Ingreso
-            </button>
-          </div>
-        </div>
-
-        {/* Gastos del mes */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Gastos del Mes
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center">
-              <TrendingDown className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-2xl font-extrabold font-mono-num text-rose-600 dark:text-rose-400">
-            {formatMoney(monthExpense, primaryCurrency, privacyMode)}
-          </p>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              {expDeltaPct !== null
-                ? `${expDeltaPct > 0 ? '+' : ''}${expDeltaPct}% vs mes ant.`
-                : 'Sin historial previo'}
-            </span>
-            <button
-              onClick={() => onOpenNewTx('expense')}
-              className="text-rose-500 font-semibold hover:underline"
-            >
-              + Gasto
-            </button>
-          </div>
-        </div>
-
-        {/* Disponible Real / Balance */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Balance Libre Real
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-              <CalendarClock className="w-4 h-4" />
-            </div>
-          </div>
-          <p
-            className={`text-2xl font-extrabold font-mono-num ${
-              realDisposable >= 0
-                ? 'text-slate-900 dark:text-white'
-                : 'text-rose-600 dark:text-rose-400'
-            }`}
+    <div className="space-y-4">
+      {/* ROW 1: Ray-B Asymmetric Bento (2x2 KPI Cards + Glowing Glass Bar Chart) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        {/* Left: 2x2 KPI Bento */}
+        <div className="xl:col-span-5 grid grid-cols-2 gap-3.5">
+          {/* HERO KPI: Patrimonio Neto (Signature Hanko Crimson Card) */}
+          <button
+            onClick={() => onNavigate('accounts')}
+            className="rb-card-hi text-left flex flex-col justify-between min-h-[146px] group"
           >
-            {formatMoney(realDisposable, primaryCurrency, privacyMode)}
-          </p>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              Por pagar: {formatMoney(pendingBillsThisMonth, primaryCurrency, privacyMode, true)}
-            </span>
-            <span
-              className={`font-semibold ${
-                savingsRate >= 20
-                  ? 'text-emerald-500'
-                  : savingsRate > 0
-                    ? 'text-amber-500'
-                    : 'text-rose-500'
-              }`}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-white/85">Patrimonio Neto</span>
+              <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center transition-transform group-hover:scale-105">
+                <Wallet className="w-4 h-4 text-white" />
+              </span>
+            </div>
+            <div className="mt-3">
+              <p className="font-num text-xl sm:text-[26px] font-extrabold leading-tight text-white">
+                {formatMoney(netWorth, primaryCurrency, privacyMode)}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-white/80">
+                <span>Activos {formatMoney(totalAssets, primaryCurrency, privacyMode, true)}</span>
+                {totalCardDebt + totalOtherDebts > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-white/20 font-bold text-white">
+                    -{formatMoney(totalCardDebt + totalOtherDebts, primaryCurrency, privacyMode, true)}
+                  </span>
+                )}
+              </div>
+            </div>
+          </button>
+
+          {/* KPI 2: Ingresos */}
+          <button
+            onClick={() => onOpenNewTx('income')}
+            className="rb-card text-left flex flex-col justify-between min-h-[146px] group"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+                Ingresos del Mes
+              </span>
+              <span
+                className="w-8 h-8 rounded-full flex items-center justify-center"
+                style={{ background: 'var(--ok-bg)', color: 'var(--ok)' }}
+              >
+                <TrendingUp className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="mt-3">
+              <p className="font-num text-xl sm:text-[25px] font-extrabold leading-tight" style={{ color: 'var(--ok)' }}>
+                {formatMoney(monthIncome, primaryCurrency, privacyMode)}
+              </p>
+              <div className="mt-2 flex items-center justify-between text-[11px]" style={{ color: 'var(--ink3)' }}>
+                <span>Sueldos y extras</span>
+                <span className="font-bold group-hover:underline" style={{ color: 'var(--ok)' }}>
+                  + Agregar
+                </span>
+              </div>
+            </div>
+          </button>
+
+          {/* KPI 3: Gastos */}
+          <button
+            onClick={() => onOpenNewTx('expense')}
+            className="rb-card text-left flex flex-col justify-between min-h-[146px] group"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+                Gastos del Mes
+              </span>
+              <span
+                className="w-8 h-8 rounded-full flex items-center justify-center"
+                style={{ background: 'var(--bad-bg)', color: 'var(--bad)' }}
+              >
+                <TrendingDown className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="mt-3">
+              <p className="font-num text-xl sm:text-[25px] font-extrabold leading-tight" style={{ color: 'var(--ink)' }}>
+                {formatMoney(monthExpense, primaryCurrency, privacyMode)}
+              </p>
+              <div className="mt-2 flex items-center justify-between gap-1 text-[11px]">
+                {expDeltaPct !== null ? (
+                  <span className={`rb-tag ${expDeltaPct > 0 ? 'rb-tag-bad' : 'rb-tag-ok'}`}>
+                    {expDeltaPct > 0 ? '+' : ''}
+                    {expDeltaPct}% vs ant.
+                  </span>
+                ) : (
+                  <span style={{ color: 'var(--ink3)' }}>Mes actual</span>
+                )}
+                <span className="font-bold group-hover:underline" style={{ color: 'var(--bad)' }}>
+                  + Gasto
+                </span>
+              </div>
+            </div>
+          </button>
+
+          {/* KPI 4: Balance Libre Real */}
+          <button
+            onClick={() => onNavigate('bills')}
+            className="rb-card text-left flex flex-col justify-between min-h-[146px] group"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+                Libre Real
+              </span>
+              <span
+                className="w-8 h-8 rounded-full flex items-center justify-center"
+                style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}
+              >
+                <CalendarClock className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="mt-3">
+              <p
+                className="font-num text-xl sm:text-[25px] font-extrabold leading-tight"
+                style={{ color: realDisposable >= 0 ? 'var(--ink)' : 'var(--bad)' }}
+              >
+                {formatMoney(realDisposable, primaryCurrency, privacyMode)}
+              </p>
+              <div className="mt-2 flex items-center justify-between text-[11px]" style={{ color: 'var(--ink3)' }}>
+                <span>Por pagar: {formatMoney(pendingBillsThisMonth, primaryCurrency, privacyMode, true)}</span>
+                <ArrowUpRight className="w-3.5 h-3.5 opacity-60 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </div>
+          </button>
+        </div>
+
+        {/* Right: Signature Ray-B Glowing Glass Bar Chart */}
+        <div className="xl:col-span-7 rb-box p-5 flex flex-col justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
+            <div>
+              <div className="flex items-baseline gap-2">
+                <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+                  Flujo de Caja Mensual
+                </h3>
+                <span className="text-xs" style={{ color: 'var(--ink3)' }}>
+                  Toca cualquier mes para inspeccionar
+                </span>
+              </div>
+              {activeBarItem && (
+                <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs font-num">
+                  <span style={{ color: 'var(--ok)' }}>
+                    ● Ingresos: <strong>{formatMoney(activeBarItem.income, primaryCurrency, privacyMode)}</strong>
+                  </span>
+                  <span style={{ color: 'var(--bad)' }}>
+                    ● Gastos: <strong>{formatMoney(activeBarItem.expense, primaryCurrency, privacyMode)}</strong>
+                  </span>
+                  <span style={{ color: 'var(--ink2)' }}>
+                    Neto: <strong>{formatMoney(activeBarItem.net, primaryCurrency, privacyMode)}</strong>
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div
+              className="flex items-center gap-1 p-1 rounded-full text-[11px] font-bold"
+              style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
             >
-              Ahorro {savingsRate}%
-            </span>
+              <button
+                onClick={() => setChartMode('flow')}
+                className="px-3 py-1 rounded-full transition-colors"
+                style={
+                  chartMode === 'flow'
+                    ? { background: 'var(--hanko)', color: '#fff' }
+                    : { color: 'var(--ink2)' }
+                }
+              >
+                Ingresos vs Gastos
+              </button>
+              <button
+                onClick={() => setChartMode('expense')}
+                className="px-3 py-1 rounded-full transition-colors"
+                style={
+                  chartMode === 'expense'
+                    ? { background: 'var(--hanko)', color: '#fff' }
+                    : { color: 'var(--ink2)' }
+                }
+              >
+                Solo Gastos
+              </button>
+            </div>
+          </div>
+
+          {/* Glowing vertical bars */}
+          <div className="grid grid-cols-8 gap-2 sm:gap-3 items-end h-[210px] pt-8">
+            {barSeries.items.map((item) => {
+              const incH = Math.max(4, Math.round((item.income / barSeries.maxVal) * 100));
+              const expH = Math.max(4, Math.round((item.expense / barSeries.maxVal) * 100));
+              const isCur = item.isCurrent;
+              return (
+                <button
+                  key={item.key}
+                  onClick={() => onSelectMonth(item.key)}
+                  onMouseEnter={() => setHoveredMonth(item.key)}
+                  onMouseLeave={() => setHoveredMonth(null)}
+                  className="h-full flex flex-col justify-end items-center group relative cursor-pointer"
+                >
+                  {/* Floating value pill for current or hovered */}
+                  <span
+                    className={`absolute -top-6 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-lg text-[10px] font-bold font-num whitespace-nowrap pointer-events-none transition-opacity ${
+                      isCur ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                    style={{ background: '#F4F2EE', color: '#1C1D1A' }}
+                  >
+                    {formatMoney(
+                      chartMode === 'flow' ? item.net : item.expense,
+                      primaryCurrency,
+                      privacyMode,
+                      true
+                    )}
+                  </span>
+
+                  <div className="w-full h-full flex items-end justify-center gap-1">
+                    {chartMode === 'flow' && (
+                      <i
+                        className="rb-bar-col rb-bar-col-ok flex-1"
+                        style={{ height: `${incH}%` }}
+                      />
+                    )}
+                    <i
+                      className="rb-bar-col flex-1"
+                      data-cur={isCur ? 'true' : 'false'}
+                      style={{ height: `${expH}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-8 gap-2 sm:gap-3 mt-2.5 text-center">
+            {barSeries.items.map((item) => (
+              <span
+                key={item.key}
+                className="text-[11px] font-semibold"
+                style={{ color: item.isCurrent ? 'var(--ink)' : 'var(--ink3)' }}
+              >
+                {item.label}
+              </span>
+            ))}
           </div>
         </div>
       </div>
 
-      {/* Upcoming Bills Alert Strip + Quick Pay */}
-      {upcomingBills.length > 0 && (
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="w-5 h-5 text-amber-500" />
-              <h3 className="font-bold text-slate-900 dark:text-white">
-                Próximos Pagos Pendientes
-              </h3>
-              <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                {upcomingBills.length}
-              </span>
-            </div>
-            <button
-              onClick={() => onNavigate('bills')}
-              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
-            >
-              Ver todos <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+      {/* ROW 2: Ray-B 3-Column Section (Big Stat + Glass Donut + Upcoming Bills) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Col 1: Huge Architectural Savings Rate */}
+        <div className="lg:col-span-3 rb-box p-5 flex flex-col justify-between min-h-[225px]">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+              Tasa de Ahorro
+            </span>
+            <span className={`rb-tag ${savingsRate >= 20 ? 'rb-tag-ok' : savingsRate > 0 ? 'rb-tag-warn' : 'rb-tag-bad'}`}>
+              {savingsRate >= 20 ? 'Óptimo' : savingsRate > 0 ? 'Moderado' : 'Déficit'}
+            </span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {upcomingBills.slice(0, 3).map((bill) => {
-              const cat = data.categories.find((c) => c.id === bill.categoryId);
-              const isOverdue = bill.days < 0;
-              const isSoon = bill.days >= 0 && bill.days <= 3;
-              return (
-                <div
-                  key={bill.id}
-                  className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border ${
-                    isOverdue
-                      ? 'bg-rose-500/10 border-rose-500/30'
-                      : isSoon
-                        ? 'bg-amber-500/10 border-amber-500/30'
-                        : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span>{cat?.icon || '🧾'}</span>
-                      <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                        {bill.name}
-                      </p>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {isOverdue ? (
-                        <span className="text-rose-500 font-semibold">
-                          Vencido hace {Math.abs(bill.days)}d
-                        </span>
-                      ) : bill.days === 0 ? (
-                        <span className="text-amber-500 font-semibold">Vence HOY</span>
-                      ) : (
-                        `Vence ${formatShortDate(bill.dueDate)} (en ${bill.days}d)`
-                      )}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-bold font-mono-num text-slate-900 dark:text-white">
-                      {formatMoney(bill.amount, bill.currency, privacyMode)}
-                    </p>
-                    <button
-                      onClick={() =>
-                        payBill(
-                          bill.id,
-                          bill.amount,
-                          bill.accountId || data.accounts[0]?.id || ''
-                        )
-                      }
-                      className="mt-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold transition-colors"
-                    >
-                      <CheckCircle2 className="w-3 h-3" /> Pagar
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Cashflow 6 months */}
-        <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="font-bold text-slate-900 dark:text-white">
-                Flujo de Caja (Últimos 6 meses)
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Comparativa mensual de ingresos vs gastos en {primaryCurrency}
-              </p>
-            </div>
+          <div className="my-2">
+            <p className="font-num text-[50px] font-extrabold leading-none tracking-tight" style={{ color: 'var(--ink)' }}>
+              {savingsRate}
+              <span className="text-2xl font-bold" style={{ color: 'var(--hanko-hi)' }}>%</span>
+            </p>
+            <p className="font-serif-ed italic text-sm mt-2" style={{ color: 'var(--ink2)' }}>
+              {monthBalance >= 0
+                ? `Excedente mensual de ${formatMoney(monthBalance, primaryCurrency, privacyMode)}`
+                : `Déficit de ${formatMoney(Math.abs(monthBalance), primaryCurrency, privacyMode)}`}
+            </p>
           </div>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={cashflowChart} barGap={6}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" vertical={false} />
-                <XAxis
-                  dataKey="month"
-                  tick={{ fill: '#94a3b8', fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={54}
-                  tickFormatter={(v) => (privacyMode ? '•••' : `${v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v}`)}
-                />
-                <Tooltip
-                  cursor={{ fill: 'rgba(148,163,184,0.08)' }}
-                  contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#1e293b',
-                    borderRadius: '12px',
-                    color: '#f8fafc',
-                    fontSize: '12px',
-                  }}
-                  formatter={(value) => formatMoney(Number(value || 0), primaryCurrency, privacyMode)}
-                />
-                <Bar dataKey="Ingresos" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={26} />
-                <Bar dataKey="Gastos" fill="#f43f5e" radius={[6, 6, 0, 0]} maxBarSize={26} />
-              </BarChart>
-            </ResponsiveContainer>
+
+          <div>
+            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--line)' }}>
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: `${Math.min(100, Math.max(0, savingsRate))}%`,
+                  background: savingsRate >= 20 ? 'var(--ok)' : 'var(--hanko-hi)',
+                }}
+              />
+            </div>
+            <p className="text-[11px] mt-1.5" style={{ color: 'var(--ink3)' }}>
+              Meta saludable recomendada: ≥ 20%
+            </p>
           </div>
         </div>
 
-        {/* Category Donut */}
-        <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col">
+        {/* Col 2: Ray-B Glass Conic Donut (Gastos por Categoría) */}
+        <div className="lg:col-span-4 rb-box p-5 flex flex-col justify-between min-h-[225px]">
           <div className="flex items-center justify-between mb-3">
-            <div>
-              <h3 className="font-bold text-slate-900 dark:text-white">
-                Gastos por Categoría
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Distribución del mes</p>
-            </div>
+            <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+              Distribución de Gastos
+            </h3>
+            <span className="text-xs font-num" style={{ color: 'var(--ink3)' }}>
+              {categoryBreakdown.length} categorías
+            </span>
           </div>
 
           {categoryBreakdown.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center py-10 text-slate-400">
-              <p className="text-sm">Sin gastos registrados este mes</p>
-              <button
-                onClick={() => onOpenNewTx('expense')}
-                className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-emerald-500 hover:underline"
-              >
-                <Plus className="w-3.5 h-3.5" /> Agregar primer gasto
+            <div className="flex-1 flex flex-col items-center justify-center text-center py-6">
+              <p className="text-xs" style={{ color: 'var(--ink3)' }}>
+                Sin gastos este mes
+              </p>
+              <button onClick={() => onOpenNewTx('expense')} className="rb-btn-ghost mt-3 h-8 text-xs">
+                + Registrar gasto
               </button>
             </div>
           ) : (
-            <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 items-center gap-3">
-              <div className="h-48 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={categoryBreakdown}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={48}
-                      outerRadius={76}
-                      paddingAngle={2}
-                    >
-                      {categoryBreakdown.map((entry) => (
-                        <Cell key={entry.id} fill={entry.color} stroke="none" />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#0f172a',
-                        borderColor: '#1e293b',
-                        borderRadius: '12px',
-                        color: '#f8fafc',
-                        fontSize: '12px',
-                      }}
-                      formatter={(value) => formatMoney(Number(value || 0), primaryCurrency, privacyMode)}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
+            <div className="flex items-center gap-5 flex-wrap sm:flex-nowrap">
+              <div
+                className="w-[126px] h-[126px] rounded-full relative flex-none shadow-lg"
+                style={{ background: donutGradient }}
+              >
+                <div
+                  className="absolute inset-[24px] rounded-full flex flex-col items-center justify-center text-center px-1"
+                  style={{ background: 'var(--donut-hole)', backdropFilter: 'blur(6px)' }}
+                >
+                  <span className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
+                    Total
+                  </span>
+                  <span className="font-num text-xs font-extrabold" style={{ color: 'var(--ink)' }}>
+                    {formatMoney(monthExpense, primaryCurrency, privacyMode, true)}
+                  </span>
+                </div>
               </div>
-              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+
+              <div className="flex-1 min-w-[140px] space-y-2 max-h-[150px] overflow-y-auto rb-scroll pr-1">
                 {categoryBreakdown.slice(0, 6).map((item) => {
                   const pct = monthExpense > 0 ? Math.round((item.value / monthExpense) * 100) : 0;
                   return (
-                    <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="truncate text-slate-700 dark:text-slate-300">
-                          {item.icon} {item.name}
-                        </span>
-                      </div>
-                      <span className="font-mono-num font-semibold text-slate-900 dark:text-white shrink-0">
+                    <div key={item.id} className="flex items-center gap-2 text-xs">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full flex-none"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      <span className="truncate flex-1" style={{ color: 'var(--ink2)' }}>
+                        {item.icon} {item.name}
+                      </span>
+                      <span className="font-num font-bold shrink-0" style={{ color: 'var(--ink)' }}>
                         {pct}%
                       </span>
                     </div>
@@ -585,78 +560,160 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           )}
         </div>
-      </div>
 
-      {/* Bottom 3-column summary: Accounts, Budgets, Recent Transactions */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Accounts Summary */}
-        <div className="lg:col-span-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold text-slate-900 dark:text-white">Mis Cuentas</h3>
+        {/* Col 3: Upcoming Bills Quick Action */}
+        <div className="lg:col-span-5 rb-box p-5 flex flex-col justify-between min-h-[225px]">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+                Próximos Pagos Pendientes
+              </h3>
+              {upcomingBills.length > 0 && (
+                <span className="rb-tag rb-tag-warn">{upcomingBills.length}</span>
+              )}
+            </div>
             <button
-              onClick={() => onNavigate('accounts')}
-              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+              onClick={() => onNavigate('bills')}
+              className="text-xs font-semibold hover:underline"
+              style={{ color: 'var(--ink2)' }}
             >
-              Gestionar
+              Ver todos →
             </button>
           </div>
-          <div className="space-y-2.5">
+
+          {upcomingBills.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center py-6">
+              <Sparkles className="w-6 h-6 mb-1.5" style={{ color: 'var(--ok)' }} />
+              <p className="text-xs" style={{ color: 'var(--ink2)' }}>
+                ¡Estás al día! Sin pagos pendientes.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+              {upcomingBills.slice(0, 3).map((bill) => {
+                const cat = data.categories.find((c) => c.id === bill.categoryId);
+                const isOverdue = bill.days < 0;
+                const isSoon = bill.days >= 0 && bill.days <= 3;
+                return (
+                  <div
+                    key={bill.id}
+                    className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0"
+                    style={{ borderColor: 'var(--line)' }}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold truncate" style={{ color: 'var(--ink)' }}>
+                        {cat?.icon || '🧾'} {bill.name}
+                      </p>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span
+                          className={`rb-tag ${
+                            isOverdue ? 'rb-tag-bad' : isSoon ? 'rb-tag-warn' : 'rb-tag-blue'
+                          }`}
+                          style={{ padding: '1px 8px', fontSize: '10.5px' }}
+                        >
+                          {isOverdue
+                            ? `Atrasado ${Math.abs(bill.days)}d`
+                            : bill.days === 0
+                              ? 'Vence HOY'
+                              : `${formatShortDate(bill.dueDate)} · ${bill.days}d`}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="font-num text-sm font-bold" style={{ color: 'var(--ink)' }}>
+                        {formatMoney(bill.amount, bill.currency, privacyMode)}
+                      </span>
+                      <button
+                        onClick={() =>
+                          payBill(
+                            bill.id,
+                            bill.amount,
+                            bill.accountId || data.accounts[0]?.id || ''
+                          )
+                        }
+                        className="rb-btn h-8 px-3 text-[11px]"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Pagar
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ROW 3: Accounts + Budgets + Recent Transactions */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Accounts */}
+        <div className="lg:col-span-4 rb-box p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+              Cuentas y Tarjetas
+            </h3>
+            <button
+              onClick={() => onNavigate('accounts')}
+              className="text-xs font-semibold hover:underline"
+              style={{ color: 'var(--ink2)' }}
+            >
+              Gestionar →
+            </button>
+          </div>
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
             {data.accounts.map((acc) => (
               <div
                 key={acc.id}
-                className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50"
+                className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+                style={{ borderColor: 'var(--line)' }}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div
+                  <span
                     className="w-9 h-9 rounded-xl flex items-center justify-center text-base shrink-0"
-                    style={{ backgroundColor: `${acc.color}20` }}
+                    style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
                   >
                     {acc.icon}
-                  </div>
+                  </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                    <p className="text-sm font-semibold truncate" style={{ color: 'var(--ink)' }}>
                       {acc.name}
                     </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <p className="text-[11px]" style={{ color: 'var(--ink3)' }}>
                       {acc.type === 'credit_card' ? 'Deuda tarjeta' : acc.currency}
                     </p>
                   </div>
                 </div>
-                <p
-                  className={`text-sm font-bold font-mono-num shrink-0 ${
-                    acc.type === 'credit_card' && acc.balance > 0
-                      ? 'text-rose-500'
-                      : 'text-slate-900 dark:text-white'
-                  }`}
+                <span
+                  className="font-num text-sm font-bold shrink-0"
+                  style={{
+                    color: acc.type === 'credit_card' && acc.balance > 0 ? 'var(--bad)' : 'var(--ink)',
+                  }}
                 >
                   {acc.type === 'credit_card' && acc.balance > 0 ? '-' : ''}
                   {formatMoney(acc.balance, acc.currency, privacyMode)}
-                </p>
+                </span>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Budgets Progress */}
-        <div className="lg:col-span-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        {/* Budgets */}
+        <div className="lg:col-span-4 rb-box p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold text-slate-900 dark:text-white">Presupuestos</h3>
+            <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+              Presupuestos del Mes
+            </h3>
             <button
               onClick={() => onNavigate('budgets')}
-              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+              className="text-xs font-semibold hover:underline"
+              style={{ color: 'var(--ink2)' }}
             >
-              Configurar
+              Configurar →
             </button>
           </div>
           {budgetStatuses.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
-              <p>Aún no defines límites de gasto.</p>
-              <button
-                onClick={() => onNavigate('budgets')}
-                className="mt-2 text-emerald-500 font-semibold hover:underline"
-              >
-                + Crear presupuesto mensual
-              </button>
+            <div className="py-8 text-center text-xs" style={{ color: 'var(--ink3)' }}>
+              Sin límites configurados todavía
             </div>
           ) : (
             <div className="space-y-3.5">
@@ -665,26 +722,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 const warn = b.pct >= 80 && !over;
                 return (
                   <div key={b.id}>
-                    <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="font-semibold truncate" style={{ color: 'var(--ink)' }}>
                         {b.icon} {b.name}
                       </span>
-                      <span className="font-mono-num font-semibold flex items-center gap-1">
-                        {over && <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />}
-                        <span className={over ? 'text-rose-500' : 'text-slate-600 dark:text-slate-300'}>
-                          {b.pct}%
-                        </span>
+                      <span
+                        className="font-num font-bold flex items-center gap-1"
+                        style={{ color: over ? 'var(--bad)' : warn ? 'var(--warn)' : 'var(--ok)' }}
+                      >
+                        {over && <AlertTriangle className="w-3.5 h-3.5" />}
+                        {b.pct}%
                       </span>
                     </div>
-                    <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--line)' }}>
                       <div
-                        className={`h-full rounded-full transition-all ${
-                          over ? 'bg-rose-500' : warn ? 'bg-amber-500' : 'bg-emerald-500'
-                        }`}
-                        style={{ width: `${Math.min(b.pct, 100)}%` }}
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${Math.min(100, b.pct)}%`,
+                          background: over
+                            ? 'var(--hanko-hi)'
+                            : warn
+                              ? 'var(--warn)'
+                              : 'var(--ok)',
+                        }}
                       />
                     </div>
-                    <div className="flex justify-between text-[11px] text-slate-400 mt-0.5 font-mono-num">
+                    <div className="flex justify-between text-[11px] font-num mt-1" style={{ color: 'var(--ink3)' }}>
                       <span>{formatMoney(b.spent, primaryCurrency, privacyMode)}</span>
                       <span>de {formatMoney(b.limit, primaryCurrency, privacyMode)}</span>
                     </div>
@@ -696,48 +759,60 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Recent Transactions */}
-        <div className="lg:col-span-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        <div className="lg:col-span-4 rb-box p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold text-slate-900 dark:text-white">Últimos Movimientos</h3>
+            <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+              Actividad Reciente
+            </h3>
             <button
               onClick={() => onNavigate('transactions')}
-              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+              className="text-xs font-semibold hover:underline"
+              style={{ color: 'var(--ink2)' }}
             >
-              Ver todos
+              Historial →
             </button>
           </div>
           {recentTxs.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
-              No hay movimientos todavía.
+            <div className="py-8 text-center text-xs" style={{ color: 'var(--ink3)' }}>
+              No hay movimientos todavía
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
               {recentTxs.map((tx) => {
                 const cat = data.categories.find((c) => c.id === tx.categoryId);
                 const acc = data.accounts.find((a) => a.id === tx.accountId);
                 return (
-                  <div key={tx.id} className="flex items-center justify-between gap-2.5 py-1.5">
+                  <div
+                    key={tx.id}
+                    className="flex items-center justify-between gap-2.5 py-2.5 first:pt-0 last:pb-0"
+                    style={{ borderColor: 'var(--line)' }}
+                  >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-sm shrink-0">
+                      <span
+                        className="w-8 h-8 rounded-xl flex items-center justify-center text-sm shrink-0"
+                        style={{ background: 'var(--glass2)' }}
+                      >
                         {tx.type === 'transfer' ? '🔄' : cat?.icon || '💸'}
-                      </div>
+                      </span>
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        <p className="text-xs font-semibold truncate" style={{ color: 'var(--ink)' }}>
                           {tx.description}
                         </p>
-                        <p className="text-[11px] text-slate-400 truncate">
+                        <p className="text-[11px] truncate" style={{ color: 'var(--ink3)' }}>
                           {formatShortDate(tx.date)} · {acc?.name || ''}
                         </p>
                       </div>
                     </div>
                     <span
-                      className={`text-xs font-bold font-mono-num shrink-0 ${
-                        tx.type === 'income'
-                          ? 'text-emerald-500'
-                          : tx.type === 'expense'
-                            ? 'text-rose-500'
-                            : 'text-sky-500'
-                      }`}
+                      className="font-num text-xs font-bold shrink-0"
+                      style={{
+                        color:
+                          tx.type === 'income'
+                            ? 'var(--ok)'
+                            : tx.type === 'expense'
+                              ? 'var(--bad)'
+                              : 'var(--blue)',
+                      }}
                     >
                       {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
                       {formatMoney(tx.amount, tx.currency, privacyMode)}

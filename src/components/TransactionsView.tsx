@@ -75,25 +75,18 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Movimientos</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Historial completo de gastos, ingresos y transferencias
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs" style={{ color: 'var(--ink3)' }}>
+          {filtered.length} movimientos mostrados
+        </p>
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => exportTransactionsCSV(data, scope === 'month' ? selectedMonth : undefined)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            className="rb-btn-ghost"
           >
-            <Download className="w-4 h-4" /> Exportar Excel (CSV)
+            <Download className="w-4 h-4" /> Exportar Excel
           </button>
-          <button
-            onClick={() => onOpenNewTx('expense')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-sm"
-          >
+          <button onClick={() => onOpenNewTx('expense')} className="rb-btn">
             <Plus className="w-4 h-4" /> Nuevo Movimiento
           </button>
         </div>
@@ -101,24 +94,29 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
       {/* Filtered Summary Strip */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
-          <p className="text-[11px] font-semibold uppercase text-slate-400">Ingresos</p>
-          <p className="text-sm sm:text-lg font-bold font-mono-num text-emerald-500 mt-0.5">
+        <div className="rb-card p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
+            Ingresos
+          </p>
+          <p className="font-num text-base sm:text-xl font-extrabold mt-1" style={{ color: 'var(--ok)' }}>
             {formatMoney(summary.inc, primaryCurrency, privacyMode)}
           </p>
         </div>
-        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
-          <p className="text-[11px] font-semibold uppercase text-slate-400">Gastos</p>
-          <p className="text-sm sm:text-lg font-bold font-mono-num text-rose-500 mt-0.5">
+        <div className="rb-card p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
+            Gastos
+          </p>
+          <p className="font-num text-base sm:text-xl font-extrabold mt-1" style={{ color: 'var(--bad)' }}>
             {formatMoney(summary.exp, primaryCurrency, privacyMode)}
           </p>
         </div>
-        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
-          <p className="text-[11px] font-semibold uppercase text-slate-400">Neto</p>
+        <div className="rb-card p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
+            Neto
+          </p>
           <p
-            className={`text-sm sm:text-lg font-bold font-mono-num mt-0.5 ${
-              summary.net >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-500'
-            }`}
+            className="font-num text-base sm:text-xl font-extrabold mt-1"
+            style={{ color: summary.net >= 0 ? 'var(--ink)' : 'var(--bad)' }}
           >
             {formatMoney(summary.net, primaryCurrency, privacyMode)}
           </p>
@@ -126,36 +124,44 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       </div>
 
       {/* Filters bar */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
+      <div className="rb-box p-4 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search
+              className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
+              style={{ color: 'var(--ink3)' }}
+            />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar por descripción, categoría, cuenta o nota..."
-              className="w-full pl-10 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              placeholder="Buscar por concepto, categoría, cuenta o nota..."
+              className="rb-input pl-10 py-2 text-sm"
             />
           </div>
-          <div className="flex gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0">
+          <div
+            className="flex gap-1 p-1 rounded-full shrink-0 self-start"
+            style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
+          >
             <button
               onClick={() => setScope('month')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className="px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors"
+              style={
                 scope === 'month'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-500'
-              }`}
+                  ? { background: 'var(--hanko)', color: '#fff' }
+                  : { color: 'var(--ink2)' }
+              }
             >
               Este mes
             </button>
             <button
               onClick={() => setScope('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className="px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors"
+              style={
                 scope === 'all'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-500'
-              }`}
+                  ? { background: 'var(--hanko)', color: '#fff' }
+                  : { color: 'var(--ink2)' }
+              }
             >
               Todo el historial
             </button>
@@ -166,7 +172,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as 'all' | TransactionType)}
-            className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-medium"
+            className="rb-input py-2 text-xs font-medium"
           >
             <option value="all">Todos los tipos</option>
             <option value="expense">Solo Gastos</option>
@@ -177,7 +183,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           <select
             value={accountFilter}
             onChange={(e) => setAccountFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-medium"
+            className="rb-input py-2 text-xs font-medium"
           >
             <option value="all">Todas las cuentas</option>
             {data.accounts.map((a) => (
@@ -190,7 +196,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-medium"
+            className="rb-input py-2 text-xs font-medium"
           >
             <option value="all">Todas las categorías</option>
             {data.categories.map((c) => (
@@ -203,14 +209,14 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       </div>
 
       {/* Transactions List */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+      <div className="rb-box overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-10 text-center text-slate-400">
+          <div className="p-12 text-center" style={{ color: 'var(--ink3)' }}>
             <Filter className="w-8 h-8 mx-auto mb-2 opacity-40" />
-            <p className="text-sm font-medium">No se encontraron movimientos con esos filtros</p>
+            <p className="text-sm font-semibold">No se encontraron movimientos con esos filtros</p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
             {filtered.map((tx) => {
               const cat = catMap.get(tx.categoryId);
               const acc = accMap.get(tx.accountId);
@@ -218,68 +224,79 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               return (
                 <div
                   key={tx.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                  className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
+                  style={{ borderColor: 'var(--line)' }}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 ${
-                        tx.type === 'income'
-                          ? 'bg-emerald-500/15'
-                          : tx.type === 'expense'
-                            ? 'bg-rose-500/10'
-                            : 'bg-sky-500/15'
-                      }`}
+                      className="w-10 h-10 rounded-2xl flex items-center justify-center text-lg shrink-0"
+                      style={{
+                        background:
+                          tx.type === 'income'
+                            ? 'var(--ok-bg)'
+                            : tx.type === 'expense'
+                              ? 'var(--bad-bg)'
+                              : 'var(--blue-bg)',
+                      }}
                     >
                       {tx.type === 'transfer' ? '🔄' : cat?.icon || '💸'}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      <p className="text-sm font-bold truncate" style={{ color: 'var(--ink)' }}>
                         {tx.description}
                       </p>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      <div
+                        className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs mt-0.5"
+                        style={{ color: 'var(--ink3)' }}
+                      >
                         <span>{formatFullDate(tx.date)}</span>
                         <span>·</span>
                         <span className="inline-flex items-center gap-1">
-                          {tx.type === 'income' && <ArrowDownLeft className="w-3 h-3 text-emerald-500" />}
-                          {tx.type === 'expense' && <ArrowUpRight className="w-3 h-3 text-rose-500" />}
-                          {tx.type === 'transfer' && <ArrowLeftRight className="w-3 h-3 text-sky-500" />}
+                          {tx.type === 'income' && <ArrowDownLeft className="w-3 h-3" style={{ color: 'var(--ok)' }} />}
+                          {tx.type === 'expense' && <ArrowUpRight className="w-3 h-3" style={{ color: 'var(--bad)' }} />}
+                          {tx.type === 'transfer' && <ArrowLeftRight className="w-3 h-3" style={{ color: 'var(--blue)' }} />}
                           {tx.type === 'transfer'
                             ? `${acc?.name || ''} → ${toAcc?.name || ''}`
                             : `${cat?.name || 'Sin categoría'} · ${acc?.name || ''}`}
                         </span>
                       </div>
                       {tx.notes && (
-                        <p className="text-[11px] text-slate-400 truncate mt-0.5">{tx.notes}</p>
+                        <p className="text-[11px] truncate mt-0.5" style={{ color: 'var(--ink3)' }}>
+                          {tx.notes}
+                        </p>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="text-right">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="text-right mr-1">
                       <p
-                        className={`text-sm font-bold font-mono-num ${
-                          tx.type === 'income'
-                            ? 'text-emerald-500'
-                            : tx.type === 'expense'
-                              ? 'text-rose-500'
-                              : 'text-sky-500'
-                        }`}
+                        className="font-num text-sm font-extrabold"
+                        style={{
+                          color:
+                            tx.type === 'income'
+                              ? 'var(--ok)'
+                              : tx.type === 'expense'
+                                ? 'var(--bad)'
+                                : 'var(--blue)',
+                        }}
                       >
                         {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
                         {formatMoney(tx.amount, tx.currency, privacyMode)}
                       </p>
                       {tx.toAmount && toAcc && (
-                        <p className="text-[11px] font-mono-num text-slate-400">
+                        <p className="font-num text-[11px]" style={{ color: 'var(--ink3)' }}>
                           → {formatMoney(tx.toAmount, toAcc.currency, privacyMode)}
                         </p>
                       )}
                     </div>
                     <button
                       onClick={() => onEditTx(tx)}
-                      className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                      className="w-8 h-8 rounded-full flex items-center justify-center transition-colors hover:bg-white/10"
+                      style={{ color: 'var(--ink3)' }}
                       title="Editar"
                     >
-                      <Pencil className="w-4 h-4" />
+                      <Pencil className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => {
@@ -287,10 +304,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           deleteTransaction(tx.id);
                         }
                       }}
-                      className="p-2 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10"
+                      className="w-8 h-8 rounded-full flex items-center justify-center transition-colors hover:bg-white/10"
+                      style={{ color: 'var(--bad)' }}
                       title="Eliminar"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>

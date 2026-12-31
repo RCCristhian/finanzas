@@ -1,6 +1,6 @@
-const CACHE_NAME = 'control-finanzas-v1';
+const CACHE_NAME = 'control-finanzas-v2';
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -16,8 +16,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  // Never cache GitHub API calls
-  if (url.hostname === 'api.github.com') return;
+  if (url.hostname === 'textdb.dev' || url.hostname === 'api.github.com') return;
 
   event.respondWith(
     fetch(event.request)
