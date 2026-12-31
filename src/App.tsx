@@ -114,7 +114,7 @@ const AppShell: React.FC = () => {
 
       {/* DESKTOP / TABLET FLOATING GLASS SIDEBAR RAIL */}
       <aside
-        className="hidden lg:flex lg:flex-col rb-glass rb-rail-bleed fixed left-[14px] top-[14px] bottom-[14px] rounded-[30px] p-3 z-30 transition-[width] duration-300 ease-out"
+        className="hidden lg:flex lg:flex-col rb-glass rb-rail rb-rail-bleed"
         style={{ width: `${railWidth}px` }}
       >
         {/* Signature Ray-B Floating Collapse Arrow on Right Edge */}
@@ -277,10 +277,9 @@ const AppShell: React.FC = () => {
 
       {/* FLOATING GLASS MAIN PANEL */}
       <div
-        className="rb-glass rb-main-panel fixed top-[8px] left-[8px] right-[8px] bottom-[82px] lg:top-[14px] lg:right-[14px] lg:bottom-[14px] rounded-[24px] lg:rounded-[30px] flex flex-col overflow-hidden z-20 transition-[left] duration-300 ease-out"
+        className="rb-glass rb-panel"
         style={{ ['--rail-left' as string]: `${railWidth + 28}px` }}
       >
-        <style>{`@media (min-width: 1024px) { .rb-main-panel { left: var(--rail-left) !important; } }`}</style>
 
         {/* Glass Panel Top Header */}
         <header
@@ -425,7 +424,7 @@ const AppShell: React.FC = () => {
       </div>
 
       {/* MOBILE FLOATING GLASS DOCK (like ray-b.com/admin mobile bar) */}
-      <nav className="lg:hidden rb-glass fixed left-[10px] right-[10px] bottom-[10px] h-[64px] rounded-[26px] px-1.5 z-30 flex items-center safe-pb">
+      <nav className="lg:hidden rb-glass rb-dock px-1.5 flex items-center safe-pb">
         <div className="relative z-10 grid grid-cols-5 w-full items-center gap-0.5">
           {[
             NAV_ITEMS[0], // Inicio

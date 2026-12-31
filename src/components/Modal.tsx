@@ -36,7 +36,7 @@ export const Modal: React.FC<ModalProps> = ({
       onClick={onClose}
     >
       <div
-        className={`rb-glass w-full ${maxWidth} max-h-[92vh] overflow-y-auto rb-scroll rounded-t-[28px] sm:rounded-[28px]`}
+        className={`rb-glass relative w-full ${maxWidth} max-h-[92vh] overflow-y-auto rb-scroll rounded-t-[28px] sm:rounded-[28px]`}
         style={{ background: 'var(--glass-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >

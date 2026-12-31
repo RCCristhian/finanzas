@@ -33,7 +33,7 @@ import {
   setActiveRoomId,
 } from '../services/liveSync';
 
-const STORAGE_KEY = 'cf_finance_data_v2';
+const STORAGE_KEY = 'cf_finance_data_v3';
 
 function applyTransactionToAccounts(
   accounts: Account[],
@@ -65,8 +65,8 @@ function applyTransactionToAccounts(
 }
 
 function hydrateData(incoming: Partial<FinanceData> | null): FinanceData {
-  // Default to rich demo dataset when brand new so the demo immediately shines
-  const base = createDemoData();
+  // Always start completely clean at S/ 0.00
+  const base = createInitialData();
   if (!incoming) return base;
   return {
     ...base,
@@ -93,11 +93,11 @@ function hydrateData(incoming: Partial<FinanceData> | null): FinanceData {
 function loadLocalData(): { data: FinanceData; hadLocal: boolean } {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { data: createDemoData(), hadLocal: false };
+    if (!raw) return { data: createInitialData(), hadLocal: false };
     const parsed = JSON.parse(raw) as Partial<FinanceData>;
     return { data: hydrateData(parsed), hadLocal: true };
   } catch {
-    return { data: createDemoData(), hadLocal: false };
+    return { data: createInitialData(), hadLocal: false };
   }
 }
 
