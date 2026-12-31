@@ -20,6 +20,11 @@ import {
   Moon,
   Grid2x2,
   X,
+  ArrowLeft,
+  TrendingUp,
+  TrendingDown,
+  Tv,
+  Repeat,
 } from 'lucide-react';
 import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { NavTab, Transaction, TransactionType } from './types';
@@ -66,7 +71,10 @@ const AppShell: React.FC = () => {
   const [recurringModalOpen, setRecurringModalOpen] = useState(false);
   const [recurringMode, setRecurringMode] = useState<RecurringQuickMode>('expense');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileAddSheetOpen, setMobileAddSheetOpen] = useState(false);
   const [pinUnlocked, setPinUnlocked] = useState(false);
+
+  const isCurrentMonth = selectedMonth === getCurrentMonthKey();
 
   const pendingBillsCount = data.bills.filter((b) => b.status === 'pending').length;
   const isLight = data.settings.theme === 'light';
@@ -112,75 +120,108 @@ const AppShell: React.FC = () => {
           borderBottom: '1px solid var(--line)',
         }}
       >
-        {/* Top Row: Brand + Month Picker + Global Controls */}
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          {/* Left: Brand + Live status */}
-          <button
-            onClick={() => setActiveTab('dashboard')}
-            className="flex items-center gap-2.5 text-left shrink-0"
-          >
-            <div className="rb-mark">S/</div>
-            <div className="leading-tight">
-              <div className="font-extrabold text-[15px] tracking-tight flex items-center gap-1">
-                Control Finanzas
-                <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: 'var(--hanko-hi)' }} />
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink3)' }}>
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${syncStatus === 'synced' ? 'rb-live-dot' : ''}`}
-                  style={{
-                    background:
-                      syncStatus === 'error'
-                        ? 'var(--bad)'
-                        : syncStatus === 'offline'
-                          ? 'var(--warn)'
-                          : 'var(--ok)',
-                  }}
-                />
-                <span>
-                  {syncStatus === 'syncing'
-                    ? 'Guardando...'
-                    : syncStatus === 'offline'
-                      ? 'Sin conexión'
-                      : 'En vivo · Sincronizado'}
-                </span>
-              </div>
-            </div>
-          </button>
+        {/* Top Row: Brand + Month Picker (desktop) + Global Controls */}
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2.5">
+          {/* Left: Return to acyz.space + Brand + Live status */}
+          <div className="flex items-center gap-2 shrink-0 min-w-0">
+            <a
+              href="/"
+              className="hidden md:inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[11px] font-semibold transition-colors hover:bg-white/10"
+              style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ink2)' }}
+              title="Volver a acyz.space"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>acyz.space</span>
+            </a>
 
-          {/* Center: Month Switcher */}
-          <div
-            className="flex items-center gap-0.5 p-1 rounded-full"
-            style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
-          >
             <button
-              onClick={() => setSelectedMonth((m) => shiftMonth(m, -1))}
-              className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10"
-              aria-label="Mes anterior"
+              onClick={() => setActiveTab('dashboard')}
+              className="flex items-center gap-2.5 text-left shrink-0"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <div className="rb-mark">S/</div>
+              <div className="leading-tight">
+                <div className="font-extrabold text-[15px] tracking-tight flex items-center gap-1">
+                  <span className="hidden sm:inline">Control Finanzas</span>
+                  <span className="sm:hidden">Finanzas</span>
+                  <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: 'var(--hanko-hi)' }} />
+                </div>
+                <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink3)' }}>
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${syncStatus === 'synced' ? 'rb-live-dot' : ''}`}
+                    style={{
+                      background:
+                        syncStatus === 'error'
+                          ? 'var(--bad)'
+                          : syncStatus === 'offline'
+                            ? 'var(--warn)'
+                            : 'var(--ok)',
+                    }}
+                  />
+                  <span>
+                    {syncStatus === 'syncing'
+                      ? 'Guardando...'
+                      : syncStatus === 'offline'
+                        ? 'Sin conexión'
+                        : 'En vivo'}
+                  </span>
+                </div>
+              </div>
             </button>
-            <button
-              onClick={() => setSelectedMonth(getCurrentMonthKey())}
-              className="px-2 sm:px-3 text-xs sm:text-[13px] font-bold whitespace-nowrap"
-              title="Volver al mes actual"
+          </div>
+
+          {/* Center (Desktop/Tablet): Month Switcher */}
+          <div className="hidden md:flex items-center gap-1.5">
+            <div
+              className="flex items-center gap-0.5 p-1 rounded-full"
+              style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
             >
-              {formatMonthLabel(selectedMonth)}
-            </button>
-            <button
-              onClick={() => setSelectedMonth((m) => shiftMonth(m, 1))}
-              className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10"
-              aria-label="Mes siguiente"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+              <button
+                onClick={() => setSelectedMonth((m) => shiftMonth(m, -1))}
+                className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10"
+                aria-label="Mes anterior"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setSelectedMonth(getCurrentMonthKey())}
+                className="px-3 text-[13px] font-bold whitespace-nowrap"
+                title="Volver al mes actual"
+              >
+                {formatMonthLabel(selectedMonth)}
+              </button>
+              <button
+                onClick={() => setSelectedMonth((m) => shiftMonth(m, 1))}
+                className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10"
+                aria-label="Mes siguiente"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+            {!isCurrentMonth && (
+              <button
+                onClick={() => setSelectedMonth(getCurrentMonthKey())}
+                className="rb-btn-ghost h-8 px-3 text-[11px]"
+              >
+                Hoy
+              </button>
+            )}
           </div>
 
           {/* Right: Sync, Privacy, Theme, Settings, Primary CTA */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <a
+              href="/"
+              className="md:hidden inline-flex items-center gap-1 h-9 px-2.5 rounded-full text-[11px] font-semibold"
+              style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ink2)' }}
+              aria-label="Volver a acyz.space"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>HUD</span>
+            </a>
+
             <button
               onClick={() => syncNow('pull', false)}
-              className="hidden sm:flex w-9 h-9 rounded-full items-center justify-center transition-colors hover:bg-white/10"
+              className="hidden md:flex w-9 h-9 rounded-full items-center justify-center transition-colors hover:bg-white/10"
               style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ok)' }}
               title={
                 lastSyncedAt
@@ -215,7 +256,7 @@ const AppShell: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('settings')}
-              className="hidden sm:flex w-9 h-9 rounded-full items-center justify-center transition-colors"
+              className="hidden md:flex w-9 h-9 rounded-full items-center justify-center transition-colors"
               style={{
                 background: activeTab === 'settings' ? 'var(--ink)' : 'var(--glass2)',
                 color: activeTab === 'settings' ? 'var(--bg-base)' : 'var(--ink2)',
@@ -226,11 +267,63 @@ const AppShell: React.FC = () => {
               <Settings className="w-4 h-4" />
             </button>
 
-            <button onClick={() => openNewTx('expense')} className="rb-btn h-9 px-3.5 text-xs sm:text-[13px]">
+            <button onClick={() => openNewTx('expense')} className="hidden md:inline-flex rb-btn h-9 px-3.5 text-[13px]">
               <Plus className="w-4 h-4" />
-              <span className="hidden md:inline">Nuevo Movimiento</span>
+              <span>Nuevo Movimiento</span>
             </button>
           </div>
+        </div>
+
+        {/* Mobile Row 2: Comfortable Month Switcher + Sync */}
+        <div
+          className="md:hidden px-4 h-11 flex items-center justify-between gap-2"
+          style={{ borderTop: '1px solid var(--line)' }}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <div
+              className="flex items-center gap-0.5 p-0.5 rounded-full"
+              style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
+            >
+              <button
+                onClick={() => setSelectedMonth((m) => shiftMonth(m, -1))}
+                className="w-8 h-7 rounded-full flex items-center justify-center"
+                aria-label="Mes anterior"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setSelectedMonth(getCurrentMonthKey())}
+                className="px-2.5 text-xs font-bold whitespace-nowrap"
+              >
+                {formatMonthLabel(selectedMonth)}
+              </button>
+              <button
+                onClick={() => setSelectedMonth((m) => shiftMonth(m, 1))}
+                className="w-8 h-7 rounded-full flex items-center justify-center"
+                aria-label="Mes siguiente"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+            {!isCurrentMonth && (
+              <button
+                onClick={() => setSelectedMonth(getCurrentMonthKey())}
+                className="h-7 px-2.5 rounded-full text-[11px] font-bold"
+                style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ink2)' }}
+              >
+                Hoy
+              </button>
+            )}
+          </div>
+          <button
+            onClick={() => syncNow('pull', false)}
+            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full text-[11px] font-semibold"
+            style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ok)' }}
+            aria-label="Sincronizar"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+            <span>Sync</span>
+          </button>
         </div>
 
         {/* Desktop / Tablet Horizontal Module Navigation Bar */}
@@ -321,12 +414,12 @@ const AppShell: React.FC = () => {
             );
           })}
 
-          {/* Center Crimson Action Button */}
+          {/* Center Crimson Action Button (Opens Thumb-Friendly Action Sheet) */}
           <div className="flex justify-center">
             <button
-              onClick={() => openNewTx('expense')}
+              onClick={() => setMobileAddSheetOpen(true)}
               className="rb-btn w-12 h-12 p-0 -mt-5 shadow-xl"
-              aria-label="Nuevo movimiento"
+              aria-label="Registrar rápido"
             >
               <Plus className="w-6 h-6" />
             </button>
@@ -361,6 +454,74 @@ const AppShell: React.FC = () => {
           </button>
         </div>
       </nav>
+
+      {/* MOBILE QUICK-ADD ACTION SHEET (Thumb-friendly 5 options) */}
+      {mobileAddSheetOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 flex items-end justify-center p-3"
+          style={{ background: 'rgba(8,9,7,0.68)', backdropFilter: 'blur(8px)' }}
+          onClick={() => setMobileAddSheetOpen(false)}
+        >
+          <div
+            className="rb-glass relative w-full max-w-md rounded-[26px] p-4 space-y-2.5"
+            style={{ background: 'var(--glass-strong)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-1 pb-2" style={{ borderBottom: '1px solid var(--line)' }}>
+              <span className="font-bold text-sm">Registrar rápido</span>
+              <button
+                onClick={() => setMobileAddSheetOpen(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center"
+                style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <button
+              onClick={() => { setMobileAddSheetOpen(false); openNewTx('expense'); }}
+              className="w-full flex items-center gap-3 p-3.5 rounded-2xl text-left font-bold text-sm"
+              style={{ background: 'var(--bad-bg)', border: '1px solid rgba(255,138,154,0.28)', color: 'var(--bad)' }}
+            >
+              <TrendingDown className="w-5 h-5 shrink-0" />
+              <span>Nuevo Gasto</span>
+            </button>
+            <button
+              onClick={() => { setMobileAddSheetOpen(false); openNewTx('income'); }}
+              className="w-full flex items-center gap-3 p-3.5 rounded-2xl text-left font-bold text-sm"
+              style={{ background: 'var(--ok-bg)', border: '1px solid rgba(127,209,168,0.28)', color: 'var(--ok)' }}
+            >
+              <TrendingUp className="w-5 h-5 shrink-0" />
+              <span>Nuevo Ingreso</span>
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => { setMobileAddSheetOpen(false); openRecurringQuick('expense'); }}
+                className="flex flex-col items-start gap-1 p-3.5 rounded-2xl text-left text-xs font-bold"
+                style={{ background: 'var(--warn-bg)', border: '1px solid rgba(240,184,102,0.32)', color: 'var(--warn)' }}
+              >
+                <Tv className="w-4 h-4" />
+                <span>Gasto Fijo / Netflix</span>
+              </button>
+              <button
+                onClick={() => { setMobileAddSheetOpen(false); openRecurringQuick('income'); }}
+                className="flex flex-col items-start gap-1 p-3.5 rounded-2xl text-left text-xs font-bold"
+                style={{ background: 'var(--blue-bg)', border: '1px solid rgba(157,184,240,0.32)', color: 'var(--blue)' }}
+              >
+                <Repeat className="w-4 h-4" />
+                <span>Ingreso Recurrente</span>
+              </button>
+            </div>
+            <button
+              onClick={() => { setMobileAddSheetOpen(false); openNewTx('transfer'); }}
+              className="w-full flex items-center gap-3 p-3 rounded-2xl text-left font-semibold text-sm"
+              style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ink)' }}
+            >
+              <ArrowLeftRight className="w-4 h-4 shrink-0" />
+              <span>Transferir / Pagar Tarjeta</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* MOBILE ALL-MODULES SHEET */}
       {mobileMenuOpen && (

@@ -3,7 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from 'lucide-react';
 import { Modal } from './Modal';
 import { useFinance } from '../context/FinanceContext';
 import { Transaction, TransactionType } from '../types';
-import { convertCurrency, CURRENCY_META, getTodayISO, roundMoney } from '../utils/format';
+import { convertCurrency, CURRENCY_META, formatMoney, getTodayISO, roundMoney } from '../utils/format';
 
 interface TransactionModalProps {
   open: boolean;
@@ -198,6 +198,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </span>
             <input
               type="number"
+              inputMode="decimal"
               step="0.01"
               min="0.01"
               required
@@ -207,6 +208,33 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               placeholder="0.00"
               className="rb-input font-num pl-12 py-3.5 text-2xl font-extrabold"
             />
+          </div>
+          {/* Quick-add amount chips for mobile speed */}
+          <div className="flex flex-wrap items-center gap-1.5 mt-2">
+            {[10, 20, 50, 100].map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => {
+                  const cur = parseFloat(amount) || 0;
+                  setAmount(String(roundMoney(cur + v)));
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-bold font-num transition-colors hover:bg-white/10"
+                style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ink)' }}
+              >
+                +{v}
+              </button>
+            ))}
+            {amount && (
+              <button
+                type="button"
+                onClick={() => setAmount('')}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold"
+                style={{ color: 'var(--ink3)' }}
+              >
+                Limpiar
+              </button>
+            )}
           </div>
         </div>
 
@@ -223,7 +251,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             >
               {data.accounts.map((acc) => (
                 <option key={acc.id} value={acc.id}>
-                  {acc.icon} {acc.name} ({acc.currency})
+                  {acc.icon} {acc.name} · {formatMoney(acc.balance, acc.currency, data.settings.privacyMode)}
                 </option>
               ))}
             </select>
@@ -235,16 +263,16 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 Cuenta destino (o tarjeta a pagar)
               </label>
               <select
-                value={toAccountId}
-                onChange={(e) => setToAccountId(e.target.value)}
-                className="rb-input text-sm"
-              >
-                {data.accounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.icon} {acc.name} ({acc.currency})
-                  </option>
-                ))}
-              </select>
+              value={toAccountId}
+              onChange={(e) => setToAccountId(e.target.value)}
+              className="rb-input text-sm"
+            >
+              {data.accounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.icon} {acc.name} · {formatMoney(acc.balance, acc.currency, data.settings.privacyMode)}
+                </option>
+              ))}
+            </select>
             </div>
           )}
         </div>
@@ -256,6 +284,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </label>
             <input
               type="number"
+              inputMode="decimal"
               step="0.01"
               min="0.01"
               value={toAmount}

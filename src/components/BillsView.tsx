@@ -14,11 +14,29 @@ const FREQ_LABELS: Record<BillFrequency, string> = {
   yearly: 'Anual',
 };
 
+const QUICK_BILL_PRESETS: Array<{ label: string; icon: string; categoryId: string; currency: Currency }> = [
+  { label: 'Netflix', icon: '🎬', categoryId: 'cat_subscriptions', currency: 'PEN' },
+  { label: 'HBO / Max', icon: '🟣', categoryId: 'cat_subscriptions', currency: 'PEN' },
+  { label: 'Spotify', icon: '🎵', categoryId: 'cat_subscriptions', currency: 'PEN' },
+  { label: 'Disney+', icon: '✨', categoryId: 'cat_subscriptions', currency: 'PEN' },
+  { label: 'Amazon Prime', icon: '📦', categoryId: 'cat_subscriptions', currency: 'PEN' },
+  { label: 'YouTube Premium', icon: '▶️', categoryId: 'cat_subscriptions', currency: 'PEN' },
+  { label: 'Alquiler', icon: '🏠', categoryId: 'cat_housing', currency: 'PEN' },
+  { label: 'Luz', icon: '⚡', categoryId: 'cat_utilities', currency: 'PEN' },
+  { label: 'Agua', icon: '💧', categoryId: 'cat_utilities', currency: 'PEN' },
+  { label: 'Internet', icon: '🌐', categoryId: 'cat_utilities', currency: 'PEN' },
+  { label: 'Celular', icon: '📱', categoryId: 'cat_telecom', currency: 'PEN' },
+  { label: 'Gimnasio', icon: '💪', categoryId: 'cat_personal', currency: 'PEN' },
+];
+
+type BillTabFilter = 'all' | 'subscriptions' | 'fixed' | 'once';
+
 export const BillsView: React.FC = () => {
   const { data, saveBill, deleteBill, payBill, unmarkBillPaid } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [billFilter, setBillFilter] = useState<BillTabFilter>('all');
   const [editing, setEditing] = useState<Bill | null>(null);
   const [payingBill, setPayingBill] = useState<Bill | null>(null);
   const [payAmount, setPayAmount] = useState('');
@@ -45,6 +63,19 @@ export const BillsView: React.FC = () => {
     setAmount('');
     setCurrency(primaryCurrency);
     setCategoryId(expenseCategories[0]?.id || 'cat_utilities');
+    setAccountId(data.accounts[0]?.id || '');
+    setDueDate(getTodayISO());
+    setFrequency('monthly');
+    setNotes('');
+    setModalOpen(true);
+  };
+
+  const openNewPreset = (p: (typeof QUICK_BILL_PRESETS)[number]) => {
+    setEditing(null);
+    setName(p.label);
+    setAmount('');
+    setCurrency(p.currency);
+    setCategoryId(p.categoryId);
     setAccountId(data.accounts[0]?.id || '');
     setDueDate(getTodayISO());
     setFrequency('monthly');
@@ -106,6 +137,27 @@ export const BillsView: React.FC = () => {
     [data.bills]
   );
 
+  const filteredPending = useMemo(() => {
+    return pendingBills.filter((b) => {
+      if (billFilter === 'all') return true;
+      if (billFilter === 'subscriptions') return b.categoryId === 'cat_subscriptions';
+      if (billFilter === 'once') return b.frequency === 'once';
+      return b.frequency !== 'once' && b.categoryId !== 'cat_subscriptions';
+    });
+  }, [pendingBills, billFilter]);
+
+  const annualRecurringCost = useMemo(() => {
+    return pendingBills.reduce((s, b) => {
+      const base = convertCurrency(b.amount, b.currency, primaryCurrency, data.settings);
+      if (b.frequency === 'weekly') return s + base * 52;
+      if (b.frequency === 'biweekly') return s + base * 24;
+      if (b.frequency === 'monthly') return s + base * 12;
+      if (b.frequency === 'bimonthly') return s + base * 6;
+      if (b.frequency === 'yearly') return s + base;
+      return s;
+    }, 0);
+  }, [pendingBills, primaryCurrency, data.settings]);
+
   const paidOnceBills = useMemo(
     () => data.bills.filter((b) => b.status === 'paid').sort((a, b) => b.dueDate.localeCompare(a.dueDate)),
     [data.bills]
@@ -131,7 +183,7 @@ export const BillsView: React.FC = () => {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rb-card-hi">
           <p className="text-xs font-medium text-white/80">Total por Pagar</p>
           <p className="font-num text-2xl font-extrabold text-white mt-2">
@@ -141,13 +193,24 @@ export const BillsView: React.FC = () => {
         </div>
         <div className="rb-card">
           <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
-            Gastos Fijos Mensuales
+            Fijos Mensuales
           </p>
           <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--ink)' }}>
             {formatMoney(monthlyRecurringCommitment, primaryCurrency, privacyMode)}
           </p>
           <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-            Recibos y suscripciones mensuales
+            Recibos y suscripciones
+          </p>
+        </div>
+        <div className="rb-card">
+          <p className="text-xs font-medium" style={{ color: 'var(--ink2)' }}>
+            Costo Anual Proyectado
+          </p>
+          <p className="font-num text-2xl font-extrabold mt-2" style={{ color: 'var(--blue)' }}>
+            {formatMoney(annualRecurringCost, primaryCurrency, privacyMode)}
+          </p>
+          <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
+            Impacto anual de tus fijos
           </p>
         </div>
         <div className="rb-card">
@@ -158,29 +221,69 @@ export const BillsView: React.FC = () => {
             {pendingBills.filter((b) => daysUntil(b.dueDate) <= 3).length}
           </p>
           <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-            Vencen hoy, atrasados o muy pronto
+            Vencen hoy o muy pronto
           </p>
         </div>
       </div>
 
-      {/* Pending List */}
+      {/* Quick 1-click Subscriptions & Services Strip */}
+      <div className="rb-box p-4 space-y-2.5">
+        <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
+          Agregar rápido en 1 clic
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {QUICK_BILL_PRESETS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={() => openNewPreset(p)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors hover:bg-white/10"
+              style={{ background: 'var(--surface-2)', border: '1px solid var(--line)', color: 'var(--ink)' }}
+            >
+              <span>{p.icon}</span>
+              <span>{p.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Pending List with Tabs */}
       <div className="space-y-3">
-        <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
-          Pendientes ({pendingBills.length})
-        </h3>
-        {pendingBills.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink3)' }}>
+            Pendientes ({filteredPending.length})
+          </h3>
+          <div className="flex flex-wrap gap-1 p-1 rounded-full" style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}>
+            {([
+              ['all', 'Todos'],
+              ['subscriptions', 'Suscripciones'],
+              ['fixed', 'Servicios / Fijos'],
+              ['once', 'Únicos'],
+            ] as Array<[BillTabFilter, string]>).map(([id, label]) => (
+              <button
+                key={id}
+                onClick={() => setBillFilter(id)}
+                className="px-3 py-1 rounded-full text-[11px] font-bold transition-colors"
+                style={billFilter === id ? { background: 'var(--hanko)', color: '#fff' } : { color: 'var(--ink2)' }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {filteredPending.length === 0 ? (
           <div className="rb-box p-12 text-center" style={{ color: 'var(--ink3)' }}>
             <CalendarClock className="w-9 h-9 mx-auto mb-2 opacity-50" />
             <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
-              Sin pagos pendientes
+              Sin pagos en esta vista
             </p>
             <p className="text-xs mt-1">
-              Agrega tu alquiler, luz, agua, internet, plan celular o suscripciones.
+              Usa los botones rápidos de arriba para agregar Netflix, HBO, luz, agua o alquiler.
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {pendingBills.map((bill) => {
+            {filteredPending.map((bill) => {
               const cat = data.categories.find((c) => c.id === bill.categoryId);
               const acc = data.accounts.find((a) => a.id === bill.accountId);
               const days = daysUntil(bill.dueDate);
@@ -344,6 +447,7 @@ export const BillsView: React.FC = () => {
               </label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.01"
                 min="0.01"
                 required
@@ -448,6 +552,7 @@ export const BillsView: React.FC = () => {
             </label>
             <input
               type="number"
+              inputMode="decimal"
               step="0.01"
               min="0.01"
               required

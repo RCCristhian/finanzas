@@ -1,4 +1,4 @@
-const CACHE_NAME = 'control-finanzas-v6';
+const CACHE_NAME = 'control-finanzas-v7';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

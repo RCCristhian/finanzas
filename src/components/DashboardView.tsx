@@ -130,6 +130,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       .reduce((sum, b) => sum + toPrimary(b.amount, b.currency), 0);
   }, [upcomingBills, selectedMonth, data.settings]);
 
+  const monthlySubscriptionsTotal = useMemo(() => {
+    return data.bills
+      .filter((b) => b.status === 'pending' && b.frequency === 'monthly')
+      .reduce((sum, b) => sum + toPrimary(b.amount, b.currency), 0);
+  }, [data.bills, data.settings]);
+
+  const isBlankState =
+    data.transactions.length === 0 &&
+    data.bills.length === 0 &&
+    data.incomeSources.length === 0;
+
   const monthBalance = monthIncome - monthExpense;
   const realDisposable = monthBalance - pendingBillsMonth;
   const savingsRate = monthIncome > 0 ? Math.round((monthBalance / monthIncome) * 100) : 0;
@@ -256,39 +267,87 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             </div>
 
-            {/* Right: Instant Action Buttons (including 1-click Recurring Income & Netflix/Subscriptions) */}
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <button onClick={() => onOpenNewTx('expense')} className="rb-btn h-10 px-4 text-xs sm:text-sm">
+            {/* Right: Instant Action Buttons (Clean 2-col grid on mobile, inline flex on sm+) */}
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 w-full xl:w-auto shrink-0">
+              <button onClick={() => onOpenNewTx('expense')} className="rb-btn h-11 sm:h-10 px-4 text-xs sm:text-sm col-span-2 sm:col-span-1">
                 <Plus className="w-4 h-4" /> Registrar Gasto
               </button>
               <button
                 onClick={() => onOpenNewTx('income')}
-                className="rb-btn-ghost h-10 px-4 text-xs sm:text-sm"
+                className="rb-btn-ghost h-10 px-3 sm:px-4 text-xs sm:text-sm"
                 style={{ borderColor: 'rgba(127,209,168,0.45)', color: 'var(--ok)' }}
               >
-                <TrendingUp className="w-4 h-4" /> Ingreso
+                <TrendingUp className="w-4 h-4 shrink-0" /> <span>Ingreso</span>
               </button>
               <button
                 onClick={() => onOpenRecurring('expense')}
-                className="rb-btn-ghost h-10 px-4 text-xs sm:text-sm"
+                className="rb-btn-ghost h-10 px-3 sm:px-4 text-xs sm:text-sm"
                 style={{ borderColor: 'rgba(240,184,102,0.5)', color: 'var(--warn)' }}
               >
-                <Tv className="w-4 h-4" /> Gasto Fijo / Netflix
+                <Tv className="w-4 h-4 shrink-0" /> <span>Netflix / Fijos</span>
               </button>
               <button
                 onClick={() => onOpenRecurring('income')}
-                className="rb-btn-ghost h-10 px-4 text-xs sm:text-sm"
+                className="rb-btn-ghost h-10 px-3 sm:px-4 text-xs sm:text-sm"
                 style={{ borderColor: 'rgba(157,184,240,0.45)', color: 'var(--blue)' }}
               >
-                <Repeat className="w-4 h-4" /> Ingreso Recurrente
+                <Repeat className="w-4 h-4 shrink-0" /> <span>Sueldo fijo</span>
               </button>
-              <button onClick={() => onOpenNewTx('transfer')} className="rb-btn-ghost h-10 px-3.5 text-xs sm:text-sm">
-                <ArrowLeftRight className="w-4 h-4" /> Transferir
+              <button onClick={() => onOpenNewTx('transfer')} className="rb-btn-ghost h-10 px-3 sm:px-3.5 text-xs sm:text-sm">
+                <ArrowLeftRight className="w-4 h-4 shrink-0" /> <span>Transferir</span>
               </button>
             </div>
           </div>
         </div>
       </section>
+
+      {/* FIRST-TIME 3-STEP GUIDE (Only shown while blank at S/ 0.00) */}
+      {isBlankState && (
+        <section>
+          <div className="rb-section-label">
+            <span className="w-2 h-2 rounded-full" style={{ background: 'var(--ok)' }} />
+            <span>Empieza en 3 pasos</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <button
+              onClick={() => onNavigate('accounts')}
+              className="rb-box rb-accent-blue p-4 text-left hover:border-white/30 transition-colors"
+            >
+              <span className="rb-tag rb-tag-blue mb-2">Paso 1</span>
+              <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+                Cuadra tus cuentas
+              </h3>
+              <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
+                Pon el saldo real de tu banco, Yape/Plin o efectivo.
+              </p>
+            </button>
+            <button
+              onClick={() => onOpenRecurring('income')}
+              className="rb-box rb-accent-ok p-4 text-left hover:border-white/30 transition-colors"
+            >
+              <span className="rb-tag rb-tag-ok mb-2">Paso 2</span>
+              <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+                Agrega tu sueldo / ingreso fijo
+              </h3>
+              <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
+                Configúralo una vez y cóbralo en 1 clic cada mes.
+              </p>
+            </button>
+            <button
+              onClick={() => onOpenRecurring('expense')}
+              className="rb-box rb-accent-warn p-4 text-left hover:border-white/30 transition-colors"
+            >
+              <span className="rb-tag rb-tag-warn mb-2">Paso 3</span>
+              <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+                Agrega tus pagos fijos
+              </h3>
+              <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
+                Netflix, HBO, Spotify, luz, agua, internet o alquiler.
+              </p>
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* SECTION 2: MONTHLY CASHFLOW PULSE */}
       <section>
@@ -531,7 +590,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Upcoming Bills */}
           <div className="rb-box rb-accent-warn p-5 flex flex-col">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <CalendarClock className="w-4 h-4" style={{ color: 'var(--warn)' }} />
               <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
@@ -542,6 +601,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Ver todos →
             </button>
           </div>
+          {monthlySubscriptionsTotal > 0 && (
+            <div
+              className="flex items-center justify-between px-3 py-2 rounded-xl mb-3 text-xs"
+              style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}
+            >
+              <span className="font-semibold">Total fijos mensuales</span>
+              <strong className="font-num">{formatMoney(monthlySubscriptionsTotal, primaryCurrency, privacyMode)}/mes</strong>
+            </div>
+          )}
           {upcomingBills.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center py-8">
               <p className="text-xs" style={{ color: 'var(--ink3)' }}>

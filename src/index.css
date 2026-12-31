@@ -360,6 +360,7 @@ html[data-glass="light"] .rb-card-hi {
 /* Form Controls */
 .rb-input {
   width: 100%;
+  min-height: 42px;
   padding: 10px 14px;
   border-radius: 13px;
   background: var(--glass2);

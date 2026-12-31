@@ -56,7 +56,7 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
   mode,
   onClose,
 }) => {
-  const { data, saveBill, saveIncomeSource, notify } = useFinance();
+  const { data, saveBill, saveIncomeSource, payBill, notify } = useFinance();
   const primaryCurrency = data.settings.primaryCurrency;
 
   const [tab, setTab] = useState<RecurringQuickMode>(mode);
@@ -70,6 +70,7 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
   const [incFreq, setIncFreq] = useState<IncomeFrequency>('monthly');
   const [payDays, setPayDays] = useState('30');
   const [notes, setNotes] = useState('');
+  const [logNow, setLogNow] = useState(false);
 
   const amountInputRef = useRef<HTMLInputElement>(null);
 
@@ -85,6 +86,7 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
     setIncFreq('monthly');
     setPayDays('30');
     setNotes('');
+    setLogNow(false);
     setCategoryId(mode === 'expense' ? 'cat_subscriptions' : 'cat_salary');
   }, [open, mode, primaryCurrency, data.accounts]);
 
@@ -113,7 +115,9 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
     }
 
     if (tab === 'expense') {
+      const savedId = `bill_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
       saveBill({
+        id: savedId,
         name: name.trim(),
         amount: num,
         currency,
@@ -124,6 +128,9 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
         status: 'pending',
         notes: notes.trim() || undefined,
       });
+      if (logNow) {
+        window.setTimeout(() => payBill(savedId, num, accountId, getTodayISO()), 30);
+      }
     } else {
       const days = payDays
         .split(/[,\s]+/)
@@ -266,6 +273,7 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
             <input
               ref={amountInputRef}
               type="number"
+              inputMode="decimal"
               step="0.01"
               min="0.01"
               required
@@ -392,6 +400,18 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
             />
           </div>
         </div>
+
+        {tab === 'expense' && (
+          <label className="flex items-center gap-2.5 text-xs cursor-pointer" style={{ color: 'var(--ink2)' }}>
+            <input
+              type="checkbox"
+              checked={logNow}
+              onChange={(e) => setLogNow(e.target.checked)}
+              style={{ accentColor: 'var(--hanko)' }}
+            />
+            <span>Registrar también como pagado hoy y descontar de mi cuenta</span>
+          </label>
+        )}
 
         <button type="submit" className="rb-btn w-full h-11 text-sm">
           <Repeat className="w-4 h-4" />
