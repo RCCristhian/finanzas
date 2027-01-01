@@ -41,7 +41,6 @@ import { GoalsView } from './components/GoalsView';
 import { TransactionModal } from './components/TransactionModal';
 import { RecurringQuickModal, RecurringQuickMode } from './components/RecurringQuickModal';
 import { QuickView } from './components/QuickView';
-import { PinLockScreen } from './components/PinLockScreen';
 
 // Se descargan solo al abrirlas: los gráficos de Reportes pesan tanto como el resto de la página.
 const ReportsView = lazy(() => import('./components/ReportsView').then((m) => ({ default: m.ReportsView })));
@@ -84,7 +83,6 @@ const AppShell: React.FC = () => {
   const [recurringMode, setRecurringMode] = useState<RecurringQuickMode>('expense');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileAddSheetOpen, setMobileAddSheetOpen] = useState(false);
-  const [pinUnlocked, setPinUnlocked] = useState(false);
   const [quick, setQuick] = useState(startsQuick);
 
   const isCurrentMonth = selectedMonth === getCurrentMonthKey();
@@ -108,16 +106,6 @@ const AppShell: React.FC = () => {
     setRecurringMode(mode);
     setRecurringModalOpen(true);
   };
-
-  if (data.settings.pinCode && !pinUnlocked) {
-    return (
-      <PinLockScreen
-        expectedPin={data.settings.pinCode}
-        userName={data.settings.userName}
-        onUnlock={() => setPinUnlocked(true)}
-      />
-    );
-  }
 
   const toastBox = toast && (
     <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none max-w-[calc(100vw-32px)]">

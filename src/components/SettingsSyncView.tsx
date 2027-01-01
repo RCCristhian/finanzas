@@ -12,7 +12,72 @@ import {
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { exportFullBackupJSON, exportTransactionsCSV } from '../utils/export';
+import { acceso } from '../services/acceso';
 import { CategoryType, Currency, FinanceData } from '../types';
+
+/** El PIN y Google son los de acyz.space; aquí solo se activa o se quita Face ID en este equipo. */
+const FaceCard: React.FC<{ onNotify: (text: string, tone?: 'success' | 'error' | 'info') => void }> = ({ onNotify }) => {
+  const [supported, setSupported] = useState(false);
+  const [on, setOn] = useState(() => acceso?.hasFace() ?? false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    acceso?.faceSupported().then(setSupported);
+  }, []);
+  const name = acceso?.faceName ?? 'Face ID';
+  const label = name.charAt(0).toUpperCase() + name.slice(1);
+
+  return (
+    <div className="rb-box p-5 sm:p-6 space-y-3">
+      <div className="flex items-center gap-2">
+        <Lock className="w-4 h-4 shrink-0" style={{ color: 'var(--hanko-hi)' }} />
+        <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
+          Entrar con {name}
+        </h3>
+      </div>
+      <p className="text-xs leading-relaxed" style={{ color: 'var(--ink3)' }}>
+        {on || supported
+          ? 'Abre Finanzas y acyz.space sin poner el PIN. Se activa por separado en cada equipo.'
+          : 'Este equipo o navegador no lo permite. Sigues entrando con tu PIN.'}
+      </p>
+      {on ? (
+        <div className="flex items-center justify-between gap-2 p-3 rounded-2xl" style={{ background: 'var(--ok-bg)' }}>
+          <span className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--ok)' }}>
+            <Shield className="w-4 h-4" /> {label}: activado
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              acceso?.disableFace();
+              setOn(false);
+              onNotify('Desactivado en este equipo', 'info');
+            }}
+            className="text-xs font-bold hover:underline cursor-pointer min-h-[32px]"
+            style={{ color: 'var(--bad)' }}
+          >
+            Quitar
+          </button>
+        </div>
+      ) : (
+        supported && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              const ok = (await acceso?.enableFace()) ?? false;
+              setBusy(false);
+              setOn(ok);
+              onNotify(ok ? `${label}: activado` : 'No se activó. Inténtalo otra vez.', ok ? 'success' : 'error');
+            }}
+            className="rb-btn h-[42px] px-5 w-full"
+          >
+            Activar {name}
+          </button>
+        )
+      )}
+    </div>
+  );
+};
 
 export const SettingsSyncView: React.FC = () => {
   const {
@@ -32,7 +97,6 @@ export const SettingsSyncView: React.FC = () => {
     deleteCategory,
   } = useFinance();
 
-  const [pinInput, setPinInput] = useState('');
   const [usdPenInput, setUsdPenInput] = useState(String(data.settings.ratesPerUsd.PEN || 3.75));
   const [customRoomInput, setCustomRoomInput] = useState(roomId);
 
@@ -91,7 +155,7 @@ export const SettingsSyncView: React.FC = () => {
             Ajustes y Sincronización
           </h1>
           <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--ink3)' }}>
-            Configura tu moneda, categorías personalizadas, PIN y respaldos sincronizados en vivo.
+            Configura tu moneda, categorías personalizadas, Face ID y respaldos sincronizados en vivo.
           </p>
         </div>
       </div>
@@ -287,63 +351,8 @@ export const SettingsSyncView: React.FC = () => {
 
         {/* RIGHT COLUMN (5/12): Security PIN, Sync Room, Backups */}
         <div className="lg:col-span-5 space-y-5 min-w-0">
-          {/* 4. OPTIONAL PIN */}
-          <div className="rb-box p-5 sm:p-6 space-y-3">
-            <div className="flex items-center gap-2">
-              <Lock className="w-4 h-4 shrink-0" style={{ color: 'var(--hanko-hi)' }} />
-              <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
-                Bloqueo con PIN (Opcional)
-              </h3>
-            </div>
-            <p className="text-xs leading-relaxed" style={{ color: 'var(--ink3)' }}>
-              Código rápido de 4 dígitos al abrir el panel.
-            </p>
-            {data.settings.pinCode ? (
-              <div className="flex items-center justify-between gap-2 p-3 rounded-2xl" style={{ background: 'var(--ok-bg)' }}>
-                <span className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--ok)' }}>
-                  <Shield className="w-4 h-4" /> PIN activado
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateSettings({ pinCode: null });
-                    notify('PIN desactivado', 'info');
-                  }}
-                  className="text-xs font-bold hover:underline cursor-pointer"
-                  style={{ color: 'var(--bad)' }}
-                >
-                  Quitar PIN
-                </button>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="4 dígitos"
-                  className="rb-input h-[42px] flex-1 min-w-0 text-sm tracking-widest font-num"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (pinInput.length !== 4) {
-                      notify('El PIN debe tener exactamente 4 números', 'error');
-                      return;
-                    }
-                    updateSettings({ pinCode: pinInput });
-                    setPinInput('');
-                    notify('PIN activado');
-                  }}
-                  className="rb-btn h-[42px] px-5 shrink-0"
-                >
-                  Activar
-                </button>
-              </div>
-            )}
-          </div>
+          {/* 4. FACE ID */}
+          <FaceCard onNotify={notify} />
 
           {/* 5. ADVANCED ROOM ID */}
           <div className="rb-box p-5 sm:p-6 space-y-3">
