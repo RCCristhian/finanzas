@@ -13,7 +13,18 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = ({ summary,
   const { data } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
   const money = (n: number) => formatMoney(n, primaryCurrency, privacyMode);
-  const pct = (n: number) => (summary.total > 0 ? Math.round((n / summary.total) * 100) : 0);
+  // Los porcentajes siempre suman 100: lo que falta al redondear va a las partes con más decimales.
+  const exact = GROUPS.map((g) => ({
+    id: g.id,
+    value: summary.total > 0 ? (summary.amount[g.id] / summary.total) * 100 : 0,
+  }));
+  const missing = summary.total > 0 ? 100 - exact.reduce((acc, e) => acc + Math.floor(e.value), 0) : 0;
+  const roundUp = [...exact]
+    .sort((x, y) => (y.value % 1) - (x.value % 1))
+    .slice(0, missing)
+    .map((e) => e.id);
+  const pct = (id: (typeof GROUPS)[number]['id']) =>
+    Math.floor(exact.find((e) => e.id === id)?.value ?? 0) + (roundUp.includes(id) ? 1 : 0);
 
   return (
     <div className="rb-box overflow-hidden">
@@ -55,7 +66,7 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = ({ summary,
                 </span>
                 <span className="block text-xs mt-1" style={{ color: 'var(--ink2)' }}>
                   {n} {n === 1 ? g.one : g.many}
-                  {n > 0 && `, ${pct(summary.amount[g.id])}% del total`}
+                  {n > 0 && `, ${pct(g.id)}% del total`}
                 </span>
               </dt>
               <dd className="font-num text-xl sm:text-[28px] font-extrabold sm:mt-3 shrink-0" style={{ color: g.color }}>
