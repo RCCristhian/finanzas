@@ -36,7 +36,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 modal-safe"
       style={{ background: 'rgba(8, 9, 7, 0.62)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >

@@ -147,6 +147,8 @@ const AppShell: React.FC = () => {
       <header
         className="sticky top-0 z-30 w-full"
         style={{
+          // En el iPhone la página llega hasta arriba: el menú empieza debajo de la hora y la batería
+          paddingTop: 'env(safe-area-inset-top, 0px)',
           background: 'var(--glass)',
           backdropFilter: 'blur(20px) saturate(1.3)',
           WebkitBackdropFilter: 'blur(20px) saturate(1.3)',
