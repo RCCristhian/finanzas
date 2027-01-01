@@ -9,7 +9,7 @@ const GOAL_ICONS = ['🛡️', '✈️', '🏠', '🚗', '💻', '🎓', '💍',
 const GOAL_COLORS = ['#E0354F', '#7FD1A8', '#F0B866', '#9DB8F0', '#C49BDF', '#72C2C2'];
 
 export const GoalsView: React.FC = () => {
-  const { data, saveGoal, deleteGoal, contributeToGoal } = useFinance();
+  const { data, accounts, saveGoal, deleteGoal, contributeToGoal } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -211,7 +211,7 @@ export const GoalsView: React.FC = () => {
                     onClick={() => {
                       setContributing(g);
                       setContribAmt('');
-                      setContribAcc(data.accounts[0]?.id || '');
+                      setContribAcc(accounts[0]?.id || '');
                       setContribDate(getTodayISO());
                       setLinkTx(true);
                     }}
@@ -257,17 +257,19 @@ export const GoalsView: React.FC = () => {
               <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>Fecha objetivo</label>
               <input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="rb-input text-sm" />
             </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>Cuenta vinculada</label>
-              <select value={linkedAccountId} onChange={(e) => setLinkedAccountId(e.target.value)} className="rb-input text-sm">
-                <option value="">Ninguna</option>
-                {data.accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.icon} {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {accounts.length > 1 && (
+              <div>
+                <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>Cuenta vinculada</label>
+                <select value={linkedAccountId} onChange={(e) => setLinkedAccountId(e.target.value)} className="rb-input text-sm">
+                  <option value="">Ninguna</option>
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.icon} {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <div>
             <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--ink2)' }}>Ícono</label>
@@ -325,16 +327,18 @@ export const GoalsView: React.FC = () => {
           </label>
           {linkTx && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>Cuenta origen</label>
-                <select value={contribAcc} onChange={(e) => setContribAcc(e.target.value)} className="rb-input text-sm">
-                  {data.accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.icon} {a.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {accounts.length > 1 && (
+                <div>
+                  <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>Cuenta origen</label>
+                  <select value={contribAcc} onChange={(e) => setContribAcc(e.target.value)} className="rb-input text-sm">
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.icon} {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>Fecha</label>
                 <input type="date" value={contribDate} onChange={(e) => setContribDate(e.target.value)} className="rb-input text-sm" />

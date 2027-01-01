@@ -41,7 +41,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenNewTx,
   onOpenRecurring,
 }) => {
-  const { data } = useFinance();
+  const { data, accounts } = useFinance();
   const [payingBill, setPayingBill] = useState<Bill | null>(null);
   const { primaryCurrency, privacyMode } = data.settings;
   const [chartMode, setChartMode] = useState<'flow' | 'expense'>('flow');
@@ -53,7 +53,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const { netWorth, totalAssets, totalDebt, owedToMe } = useMemo(() => {
     let assets = 0;
     let cardDebt = 0;
-    for (const acc of data.accounts) {
+    for (const acc of accounts) {
       if (!acc.includeInNetWorth) continue;
       const val = toPrimary(acc.balance, acc.currency);
       if (acc.type === 'credit_card') cardDebt += val;
@@ -72,7 +72,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       owedToMe: receivable,
       netWorth: assets - cardDebt - loansOwed,
     };
-  }, [data.accounts, data.debts, data.settings]);
+  }, [accounts, data.debts, data.settings]);
 
   // 2. Month Cashflow & Categories
   const { monthIncome, monthExpense, prevMonthExpense, categoryBreakdown } = useMemo(() => {
@@ -281,14 +281,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </button>
               <button
                 onClick={() => onOpenRecurring('income')}
-                className="rb-btn-ghost h-10 px-3 sm:px-4 text-xs sm:text-sm"
+                className={`rb-btn-ghost h-10 px-3 sm:px-4 text-xs sm:text-sm ${accounts.length > 1 ? '' : 'col-span-2 sm:col-span-1'}`}
                 style={{ borderColor: 'rgba(157,184,240,0.45)', color: 'var(--blue)' }}
               >
                 <Repeat className="w-4 h-4 shrink-0" /> <span>Sueldo fijo</span>
               </button>
-              <button onClick={() => onOpenNewTx('transfer')} className="rb-btn-ghost h-10 px-3 sm:px-3.5 text-xs sm:text-sm">
-                <ArrowLeftRight className="w-4 h-4 shrink-0" /> <span>Transferir</span>
-              </button>
+              {accounts.length > 1 && (
+                <button onClick={() => onOpenNewTx('transfer')} className="rb-btn-ghost h-10 px-3 sm:px-3.5 text-xs sm:text-sm">
+                  <ArrowLeftRight className="w-4 h-4 shrink-0" /> <span>Transferir</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -389,7 +391,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
               {recentTxs.map((tx) => {
                 const cat = data.categories.find((c) => c.id === tx.categoryId);
-                const acc = data.accounts.find((a) => a.id === tx.accountId);
+                const acc = accounts.find((a) => a.id === tx.accountId);
                 return (
                   <div
                     key={tx.id}
@@ -405,7 +407,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {tx.description}
                         </p>
                         <p className="text-[11px] truncate" style={{ color: 'var(--ink3)' }}>
-                          {formatShortDate(tx.date)} · {acc?.name || ''}
+                          {formatShortDate(tx.date)}
+                          {accounts.length > 1 && acc ? ` · ${acc.name}` : ''}
                         </p>
                       </div>
                     </div>
@@ -444,7 +447,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 Cuadra tus cuentas
               </h3>
               <p className="text-xs mt-1" style={{ color: 'var(--ink3)' }}>
-                Pon el saldo real de tu banco, Yape/Plin o efectivo.
+                Pon cuánto dinero tienes hoy.
               </p>
             </button>
             <button

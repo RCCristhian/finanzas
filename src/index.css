@@ -609,6 +609,22 @@ html[data-glass="light"] .rb-bg {
 
   .rb-quick-key:active { background: var(--glass3); }
 
+  .rb-quick-save {
+    position: relative;
+    flex: none;
+    height: 58px;
+    margin-top: 12px;
+    border-radius: 18px;
+    font-size: 17px;
+    font-weight: 800;
+    color: #121311;
+    background: var(--ok);
+    opacity: 0.45;
+    transition: opacity 0.2s;
+  }
+
+  .rb-quick-save[data-on="true"] { opacity: 1; }
+
   .rb-nudge { animation: rbNudge 0.3s ease-out; }
 }
 

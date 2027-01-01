@@ -18,7 +18,7 @@ interface ReportsViewProps {
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
-  const { data } = useFinance();
+  const { data, accounts } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const toPrimary = (amt: number, cur = primaryCurrency) =>
@@ -75,7 +75,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
     }
     const byAccount = Object.entries(accTotals)
       .map(([accId, total]) => {
-        const acc = data.accounts.find((a) => a.id === accId);
+        const acc = accounts.find((a) => a.id === accId);
         return {
           id: accId,
           name: acc?.name || 'Cuenta',
@@ -87,7 +87,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
       .sort((a, b) => b.total - a.total);
 
     return { totalExp, totalInc, avgDaily, topExpenses, byAccount, txCount: txs.length };
-  }, [data.transactions, data.accounts, selectedMonth, data.settings]);
+  }, [data.transactions, accounts, selectedMonth, data.settings]);
 
   const catMap = useMemo(() => new Map(data.categories.map((c) => [c.id, c])), [data.categories]);
 

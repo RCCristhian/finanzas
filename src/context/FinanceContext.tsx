@@ -3,6 +3,7 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useMemo,
   useRef,
   useCallback,
 } from 'react';
@@ -15,6 +16,7 @@ import {
   Currency,
   Debt,
   FinanceData,
+  IncomeFrequency,
   IncomeSource,
   SavingsGoal,
   SyncStatus,
@@ -34,6 +36,7 @@ import {
   pushLiveCloud,
   setActiveRoomId,
 } from '../services/liveSync';
+import { accountsInUse } from '../utils/accounts';
 import { applyOps, QuickOp, readOps, writeOps } from '../utils/quickOps';
 
 const STORAGE_KEY = 'cf_finance_data_v4';
@@ -120,6 +123,8 @@ export interface ToastMessage {
 
 interface FinanceContextValue {
   data: FinanceData;
+  /** Solo las cuentas que se usan: con una sola, la página no pregunta por la cuenta. */
+  accounts: Account[];
   roomId: string;
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
@@ -130,6 +135,8 @@ interface FinanceContextValue {
   // Transactions
   addTransaction: (tx: Omit<Transaction, 'id' | 'createdAt'>) => Transaction;
   updateTransaction: (tx: Transaction) => void;
+  /** Une un ingreso con un sueldo o ingreso fijo: uno que ya existe, o uno nuevo con la frecuencia dada. */
+  repeatIncome: (txId: string, repeat: { sourceId: string } | { frequency: IncomeFrequency }) => void;
   deleteTransaction: (id: string) => void;
 
   // Registro rápido
@@ -492,6 +499,44 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         transactions: [tx, ...prev.transactions],
       }));
       return tx;
+    },
+    [mutateData]
+  );
+
+  const repeatIncome = useCallback(
+    (txId: string, repeat: { sourceId: string } | { frequency: IncomeFrequency }) => {
+      const newId = generateId('inc');
+      mutateData((prev) => {
+        const tx = prev.transactions.find((t) => t.id === txId);
+        if (!tx || tx.type !== 'income') return prev;
+        const sourceId = 'sourceId' in repeat ? repeat.sourceId : newId;
+        const day = Number(tx.date.slice(8, 10)) || 30;
+        const latest = (d?: string) => (d && d > tx.date ? d : tx.date);
+        return {
+          ...prev,
+          transactions: prev.transactions.map((t) => (t.id === txId ? { ...t, incomeSourceId: sourceId } : t)),
+          incomeSources:
+            'sourceId' in repeat
+              ? prev.incomeSources.map((s) =>
+                  s.id === sourceId ? { ...s, lastReceivedDate: latest(s.lastReceivedDate) } : s
+                )
+              : [
+                  ...prev.incomeSources,
+                  {
+                    id: newId,
+                    name: tx.description,
+                    amount: tx.amount,
+                    currency: tx.currency,
+                    categoryId: tx.categoryId,
+                    accountId: tx.accountId,
+                    frequency: repeat.frequency,
+                    payDays: repeat.frequency === 'biweekly' ? [15, 30] : [day],
+                    active: true,
+                    lastReceivedDate: tx.date,
+                  },
+                ],
+        };
+      });
     },
     [mutateData]
   );
@@ -1074,10 +1119,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [mutateData, notify]
   );
 
+  const accounts = useMemo(() => accountsInUse(data), [data]);
+
   return (
     <FinanceContext.Provider
       value={{
         data,
+        accounts,
         roomId,
         syncStatus,
         lastSyncedAt,
@@ -1090,6 +1138,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         quickUndo,
         addTransaction,
         updateTransaction,
+        repeatIncome,
         deleteTransaction,
         saveAccount,
         deleteAccount,

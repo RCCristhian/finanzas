@@ -72,7 +72,7 @@ const startsQuick = (): boolean =>
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 const AppShell: React.FC = () => {
-  const { data, syncStatus, lastSyncedAt, toast, updateSettings, syncNow } = useFinance();
+  const { data, accounts, syncStatus, lastSyncedAt, toast, updateSettings, syncNow } = useFinance();
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
@@ -561,14 +561,16 @@ const AppShell: React.FC = () => {
                 <span>Ingreso Recurrente</span>
               </button>
             </div>
-            <button
-              onClick={() => { setMobileAddSheetOpen(false); openNewTx('transfer'); }}
-              className="w-full flex items-center gap-3 p-3 rounded-2xl text-left font-semibold text-sm"
-              style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ink)' }}
-            >
-              <ArrowLeftRight className="w-4 h-4 shrink-0" />
-              <span>Transferir / Pagar Tarjeta</span>
-            </button>
+            {accounts.length > 1 && (
+              <button
+                onClick={() => { setMobileAddSheetOpen(false); openNewTx('transfer'); }}
+                className="w-full flex items-center gap-3 p-3 rounded-2xl text-left font-semibold text-sm"
+                style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ink)' }}
+              >
+                <ArrowLeftRight className="w-4 h-4 shrink-0" />
+                <span>Transferir / Pagar Tarjeta</span>
+              </button>
+            )}
           </div>
         </div>
       )}

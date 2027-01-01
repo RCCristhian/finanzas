@@ -10,23 +10,23 @@ interface PayBillModalProps {
 }
 
 export const PayBillModal: React.FC<PayBillModalProps> = ({ bill, onClose }) => {
-  const { data, payBill } = useFinance();
+  const { data, accounts, payBill } = useFinance();
   const [amount, setAmount] = useState('');
   const [accountId, setAccountId] = useState('');
   const [date, setDate] = useState(getTodayISO());
 
   useEffect(() => {
     if (!bill) return;
-    const known = data.accounts.some((a) => a.id === bill.accountId);
+    const known = accounts.some((a) => a.id === bill.accountId);
     setAmount(String(bill.amount));
-    setAccountId(known ? bill.accountId : data.accounts[0]?.id || '');
+    setAccountId(known ? bill.accountId : accounts[0]?.id || '');
     setDate(getTodayISO());
     // Solo se rellena al abrir: una sincronización no debe borrar lo que se está escribiendo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bill?.id]);
 
   const num = parseFloat(amount);
-  const account = data.accounts.find((a) => a.id === accountId);
+  const account = accounts.find((a) => a.id === accountId);
   const converts = bill && account && account.currency !== bill.currency && num > 0;
 
   const submit = (e: React.FormEvent) => {
@@ -68,18 +68,20 @@ export const PayBillModal: React.FC<PayBillModalProps> = ({ bill, onClose }) => 
           )}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="pay-account" className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-              Cuenta de pago
-            </label>
-            <select id="pay-account" value={accountId} onChange={(e) => setAccountId(e.target.value)} className="rb-input text-sm">
-              {data.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.icon} {a.name} ({a.currency})
-                </option>
-              ))}
-            </select>
-          </div>
+          {accounts.length > 1 && (
+            <div>
+              <label htmlFor="pay-account" className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                Cuenta de pago
+              </label>
+              <select id="pay-account" value={accountId} onChange={(e) => setAccountId(e.target.value)} className="rb-input text-sm">
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.icon} {a.name} ({a.currency})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label htmlFor="pay-date" className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
               Fecha

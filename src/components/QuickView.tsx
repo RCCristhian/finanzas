@@ -39,7 +39,7 @@ function yesterdayISO(): string {
 }
 
 export const QuickView: React.FC<{ onOpenFull: () => void }> = ({ onOpenFull }) => {
-  const { data, ready, quickPending, syncStatus, quickAdd, quickUndo, updateSettings } = useFinance();
+  const { data, accounts, ready, quickPending, syncStatus, quickAdd, quickUndo, updateSettings } = useFinance();
   const [type, setType] = useState<QuickType | null>(null);
   const [saved, setSaved] = useState<Transaction | null>(null);
 
@@ -182,7 +182,7 @@ const QuickEntry: React.FC<{
   onCancel: () => void;
   onSave: (tx: Omit<Transaction, 'id' | 'createdAt'>) => void;
 }> = ({ type, onCancel, onSave }) => {
-  const { data } = useFinance();
+  const { data, accounts } = useFinance();
   const [amount, setAmount] = useState('');
   const [yesterday, setYesterday] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -190,13 +190,13 @@ const QuickEntry: React.FC<{
   const doneRef = useRef(false);
 
   // La cuenta empieza en la última que se usó para este tipo de movimiento.
-  const [accountId, setAccountId] = useState(() => {
+  const [accountId] = useState(() => {
     const last = data.transactions
-      .filter((t) => t.type === type && data.accounts.some((a) => a.id === t.accountId))
+      .filter((t) => t.type === type && accounts.some((a) => a.id === t.accountId))
       .reduce<Transaction | null>((a, t) => (!a || t.createdAt > a.createdAt ? t : a), null);
-    return last?.accountId || data.accounts[0]?.id || '';
+    return last?.accountId || accounts[0]?.id || '';
   });
-  const account = data.accounts.find((a) => a.id === accountId) || data.accounts[0];
+  const account = accounts.find((a) => a.id === accountId) || accounts[0];
 
   // Primero las categorías que más usa; se ordena una vez para que no se muevan bajo el dedo.
   const [categories] = useState<Category[]>(() => {
@@ -211,6 +211,7 @@ const QuickEntry: React.FC<{
       .filter((c) => c.type === type)
       .sort((a, b) => (uses[b.id] || 0) - (uses[a.id] || 0) || rank(a) - rank(b));
   });
+  const income = categories.find((c) => c.id === 'cat_other_inc') || categories[0];
   const hasMore = categories.length > VISIBLE;
   const shown = showAll || !hasMore ? categories : categories.slice(0, VISIBLE - 1);
 
@@ -253,7 +254,7 @@ const QuickEntry: React.FC<{
       currency: account.currency,
       categoryId: cat.id,
       accountId: account.id,
-      description: cat.name,
+      description: type === 'income' ? 'Ingreso' : cat.name,
       date: yesterday ? yesterdayISO() : getTodayISO(),
     });
   };
@@ -286,44 +287,30 @@ const QuickEntry: React.FC<{
           <span>{CURRENCY_META[account?.currency || data.settings.primaryCurrency].symbol}</span> {amount || '0'}
         </p>
         <p className="text-sm" style={{ color: nudge && value <= 0 ? 'var(--warn)' : 'var(--ink2)' }} aria-live="polite">
-          {value > 0 ? 'Toca la categoría y se guarda' : 'Escribe el monto'}
+          {value <= 0 ? 'Escribe el monto' : type === 'expense' ? 'Toca la categoría y se guarda' : 'Se suma a tu saldo'}
         </p>
       </div>
 
-      {data.accounts.length > 1 && (
-        <div className="relative flex gap-2 overflow-x-auto rb-scroll-hide -mx-4 px-4 pb-3 shrink-0" role="group" aria-label="Cuenta">
-          {data.accounts.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => setAccountId(a.id)}
-              className="rb-quick-chip"
-              aria-pressed={a.id === account?.id}
-            >
-              {a.icon} {shortName(a.name)}
+      {type === 'expense' && (
+        <div
+          className={`relative grid grid-cols-4 gap-2 ${showAll ? 'overflow-y-auto max-h-[62vh] content-start' : 'shrink-0'}`}
+          role="group"
+          aria-label="Categoría"
+        >
+          {shown.map((c) => (
+            <button key={c.id} type="button" onClick={() => save(c)} className="rb-quick-cat" data-on={value > 0} title={c.name}>
+              <span className="text-2xl leading-none">{c.icon}</span>
+              <span className="w-full truncate">{shortName(c.name)}</span>
             </button>
           ))}
+          {hasMore && (
+            <button type="button" onClick={() => setShowAll((v) => !v)} className="rb-quick-cat" data-on="true">
+              <LayoutGrid className="w-6 h-6" />
+              <span>{showAll ? 'Menos' : 'Más'}</span>
+            </button>
+          )}
         </div>
       )}
-
-      <div
-        className={`relative grid grid-cols-4 gap-2 ${showAll ? 'overflow-y-auto max-h-[62vh] content-start' : 'shrink-0'}`}
-        role="group"
-        aria-label="Categoría"
-      >
-        {shown.map((c) => (
-          <button key={c.id} type="button" onClick={() => save(c)} className="rb-quick-cat" data-on={value > 0} title={c.name}>
-            <span className="text-2xl leading-none">{c.icon}</span>
-            <span className="w-full truncate">{shortName(c.name)}</span>
-          </button>
-        ))}
-        {hasMore && (
-          <button type="button" onClick={() => setShowAll((v) => !v)} className="rb-quick-cat" data-on="true">
-            <LayoutGrid className="w-6 h-6" />
-            <span>{showAll ? 'Menos' : 'Más'}</span>
-          </button>
-        )}
-      </div>
 
       {!showAll && (
         <div className="relative grid grid-cols-3 gap-2 pt-3 shrink-0">
@@ -339,6 +326,18 @@ const QuickEntry: React.FC<{
             </button>
           ))}
         </div>
+      )}
+
+      {/* Un ingreso se guarda solo con el monto; qué es y si se repite se elige en la versión completa. */}
+      {type === 'income' && income && (
+        <button
+          type="button"
+          onClick={() => save(income)}
+          className="rb-quick-save"
+          data-on={value > 0}
+        >
+          Guardar ingreso
+        </button>
       )}
     </div>
   );

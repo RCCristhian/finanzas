@@ -48,7 +48,7 @@ const shortMonthLabel = (ym: string): string => {
 };
 
 export const BillsView: React.FC = () => {
-  const { data, saveBill, deleteBill, unmarkBillPaid } = useFinance();
+  const { data, accounts, saveBill, deleteBill, unmarkBillPaid } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -59,7 +59,7 @@ export const BillsView: React.FC = () => {
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<Currency>(primaryCurrency);
   const [categoryId, setCategoryId] = useState('cat_utilities');
-  const [accountId, setAccountId] = useState(data.accounts[0]?.id || '');
+  const [accountId, setAccountId] = useState(accounts[0]?.id || '');
   const [dueDate, setDueDate] = useState(getTodayISO());
   const [frequency, setFrequency] = useState<BillFrequency>('monthly');
   const [isInstallment, setIsInstallment] = useState(false);
@@ -78,7 +78,7 @@ export const BillsView: React.FC = () => {
     setAmount('');
     setCurrency(primaryCurrency);
     setCategoryId(expenseCategories[0]?.id || 'cat_utilities');
-    setAccountId(data.accounts[0]?.id || '');
+    setAccountId(accounts[0]?.id || '');
     setDueDate(getTodayISO());
     setFrequency('monthly');
     setIsInstallment(false);
@@ -94,7 +94,7 @@ export const BillsView: React.FC = () => {
     setAmount('');
     setCurrency(p.currency);
     setCategoryId(p.categoryId);
-    setAccountId(data.accounts[0]?.id || '');
+    setAccountId(accounts[0]?.id || '');
     setDueDate(getTodayISO());
     setFrequency('monthly');
     setIsInstallment(Boolean(p.isInstallment));
@@ -512,18 +512,20 @@ export const BillsView: React.FC = () => {
                 ))}
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-                Cuenta habitual de pago
-              </label>
-              <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="rb-input text-sm">
-                {data.accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.icon} {a.name} ({a.currency})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {accounts.length > 1 && (
+              <div>
+                <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                  Cuenta habitual de pago
+                </label>
+                <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="rb-input text-sm">
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.icon} {a.name} ({a.currency})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Installments (Cuotas) Option */}

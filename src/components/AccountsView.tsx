@@ -8,14 +8,14 @@ import { convertCurrency, formatMoney, getTodayISO } from '../utils/format';
 const ACC_TYPE_LABELS: Record<AccountType, { label: string; icon: string; color: string }> = {
   cash: { label: 'Efectivo', icon: '💵', color: '#7FD1A8' },
   bank: { label: 'Cuenta Bancaria', icon: '🏦', color: '#9DB8F0' },
-  wallet: { label: 'Billetera Digital (Yape/Plin)', icon: '📱', color: '#C49BDF' },
+  wallet: { label: 'Billetera digital', icon: '📱', color: '#C49BDF' },
   savings: { label: 'Cuenta de Ahorros', icon: '💎', color: '#72C2C2' },
   investment: { label: 'Inversiones / Fondos', icon: '📈', color: '#F0B866' },
   credit_card: { label: 'Tarjeta de Crédito', icon: '💳', color: '#E0354F' },
 };
 
 export const AccountsView: React.FC = () => {
-  const { data, saveAccount, deleteAccount, reconcileAccount, addTransaction, notify } = useFinance();
+  const { data, accounts, saveAccount, deleteAccount, reconcileAccount, addTransaction, notify } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -95,7 +95,7 @@ export const AccountsView: React.FC = () => {
     if (!payingCard || !payFromAccId) return;
     const num = parseFloat(payCardAmt);
     if (!num || num <= 0) return;
-    const fromAcc = data.accounts.find((a) => a.id === payFromAccId);
+    const fromAcc = accounts.find((a) => a.id === payFromAccId);
     const toAmt =
       fromAcc && fromAcc.currency !== payingCard.currency
         ? convertCurrency(num, fromAcc.currency, payingCard.currency, data.settings)
@@ -116,11 +116,11 @@ export const AccountsView: React.FC = () => {
     setPayingCard(null);
   };
 
-  const totalAssets = data.accounts
+  const totalAssets = accounts
     .filter((a) => a.type !== 'credit_card' && a.includeInNetWorth)
     .reduce((s, a) => s + convertCurrency(a.balance, a.currency, primaryCurrency, data.settings), 0);
 
-  const totalCardsDebt = data.accounts
+  const totalCardsDebt = accounts
     .filter((a) => a.type === 'credit_card' && a.includeInNetWorth)
     .reduce((s, a) => s + convertCurrency(a.balance, a.currency, primaryCurrency, data.settings), 0);
 
@@ -128,7 +128,7 @@ export const AccountsView: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs" style={{ color: 'var(--ink3)' }}>
-          Bancos, efectivo, Yape/Plin, ahorros en dólares y líneas de crédito
+          Tu dinero disponible y tus tarjetas
         </p>
         <button onClick={openNew} className="rb-btn">
           <Plus className="w-4 h-4" /> Nueva Cuenta / Tarjeta
@@ -168,7 +168,7 @@ export const AccountsView: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {data.accounts.map((acc) => {
+        {accounts.map((acc) => {
           const isCard = acc.type === 'credit_card';
           const utilization =
             isCard && acc.creditLimit && acc.creditLimit > 0
@@ -206,7 +206,7 @@ export const AccountsView: React.FC = () => {
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
-                  {data.accounts.length > 1 && (
+                  {accounts.length > 1 && (
                     <button
                       onClick={() => {
                         if (window.confirm(`¿Eliminar la cuenta "${acc.name}"?`)) deleteAccount(acc.id);
@@ -275,7 +275,7 @@ export const AccountsView: React.FC = () => {
                     onClick={() => {
                       setPayingCard(acc);
                       setPayCardAmt(String(acc.balance));
-                      const source = data.accounts.find((a) => a.type !== 'credit_card');
+                      const source = accounts.find((a) => a.type !== 'credit_card');
                       setPayFromAccId(source?.id || '');
                     }}
                     className="rb-btn flex-1 h-9 text-xs"
@@ -301,7 +301,7 @@ export const AccountsView: React.FC = () => {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Ej. BCP Sueldo, Yape, Interbank USD, Visa..."
+              placeholder="Ej. BCP Sueldo, Interbank USD, Visa..."
               className="rb-input text-sm"
             />
           </div>
@@ -396,7 +396,7 @@ export const AccountsView: React.FC = () => {
               Cuenta desde donde pagas
             </label>
             <select value={payFromAccId} onChange={(e) => setPayFromAccId(e.target.value)} className="rb-input text-sm">
-              {data.accounts
+              {accounts
                 .filter((a) => a.type !== 'credit_card')
                 .map((a) => (
                   <option key={a.id} value={a.id}>

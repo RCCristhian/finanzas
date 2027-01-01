@@ -27,7 +27,7 @@ interface IncomesViewProps {
 }
 
 export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
-  const { data, saveIncomeSource, deleteIncomeSource, receiveIncomeSource } = useFinance();
+  const { data, accounts, saveIncomeSource, deleteIncomeSource, receiveIncomeSource } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -41,7 +41,7 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<Currency>(primaryCurrency);
   const [categoryId, setCategoryId] = useState('cat_salary');
-  const [accountId, setAccountId] = useState(data.accounts[0]?.id || '');
+  const [accountId, setAccountId] = useState(accounts[0]?.id || '');
   const [frequency, setFrequency] = useState<IncomeFrequency>('monthly');
   const [payDaysText, setPayDaysText] = useState('30');
   const [notes, setNotes] = useState('');
@@ -57,7 +57,7 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
     setAmount('');
     setCurrency(primaryCurrency);
     setCategoryId(incomeCategories[0]?.id || 'cat_salary');
-    setAccountId(data.accounts.find((a) => a.type === 'bank')?.id || data.accounts[0]?.id || '');
+    setAccountId(accounts.find((a) => a.type === 'bank')?.id || accounts[0]?.id || '');
     setFrequency('monthly');
     setPayDaysText('30');
     setNotes('');
@@ -80,7 +80,7 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
   const openCollect = (src: IncomeSource) => {
     setCollecting(src);
     setCollectAmt(String(src.amount));
-    setCollectAcc(src.accountId || data.accounts[0]?.id || '');
+    setCollectAcc(src.accountId || accounts[0]?.id || '');
     setCollectDate(getTodayISO());
   };
 
@@ -186,7 +186,7 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {data.incomeSources.map((src) => {
             const cat = data.categories.find((c) => c.id === src.categoryId);
-            const acc = data.accounts.find((a) => a.id === src.accountId);
+            const acc = accounts.find((a) => a.id === src.accountId);
             return (
               <div key={src.id} className="rb-box p-5 flex flex-col justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -333,18 +333,20 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
                 ))}
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-                Cuenta destino
-              </label>
-              <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="rb-input text-sm">
-                {data.accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.icon} {a.name} ({a.currency})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {accounts.length > 1 && (
+              <div>
+                <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                  Cuenta destino
+                </label>
+                <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="rb-input text-sm">
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.icon} {a.name} ({a.currency})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <div>
             <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
@@ -380,18 +382,20 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-                Cuenta destino
-              </label>
-              <select value={collectAcc} onChange={(e) => setCollectAcc(e.target.value)} className="rb-input text-sm">
-                {data.accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.icon} {a.name} ({a.currency})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {accounts.length > 1 && (
+              <div>
+                <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                  Cuenta destino
+                </label>
+                <select value={collectAcc} onChange={(e) => setCollectAcc(e.target.value)} className="rb-input text-sm">
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.icon} {a.name} ({a.currency})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
                 Fecha

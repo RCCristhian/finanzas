@@ -2,8 +2,19 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from 'lucide-react';
 import { Modal } from './Modal';
 import { useFinance } from '../context/FinanceContext';
-import { Transaction, TransactionType } from '../types';
+import { IncomeFrequency, Transaction, TransactionType } from '../types';
 import { convertCurrency, CURRENCY_META, formatMoney, getTodayISO, roundMoney } from '../utils/format';
+
+/** 'once': solo esta vez · una frecuencia: crea el ingreso fijo · 'src:…': es el cobro de uno que ya existe */
+type Repeat = 'once' | IncomeFrequency | `src:${string}`;
+
+const REPEAT_OPTIONS: Array<{ id: Repeat; label: string }> = [
+  { id: 'once', label: 'Solo esta vez' },
+  { id: 'weekly', label: 'Cada semana' },
+  { id: 'biweekly', label: 'Cada quincena' },
+  { id: 'monthly', label: 'Cada mes' },
+  { id: 'yearly', label: 'Cada año' },
+];
 
 interface TransactionModalProps {
   open: boolean;
@@ -18,7 +29,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   editingTx,
   defaultType = 'expense',
 }) => {
-  const { data, addTransaction, updateTransaction, notify } = useFinance();
+  const { data, accounts, addTransaction, updateTransaction, repeatIncome, notify } = useFinance();
 
   const [type, setType] = useState<TransactionType>(defaultType);
   const [amount, setAmount] = useState('');
@@ -29,6 +40,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [toAccountId, setToAccountId] = useState('');
   const [date, setDate] = useState(getTodayISO());
   const [notes, setNotes] = useState('');
+  // Vacío: todavía no eligió, y se usa lo más probable según el tipo de ingreso
+  const [repeatPick, setRepeatPick] = useState<Repeat | ''>('');
+
+  const sameKind = data.incomeSources.filter((s) => s.active && s.categoryId === categoryId);
+  const asksRepeat = type === 'income' && !editingTx?.incomeSourceId;
+  const repeat: Repeat =
+    repeatPick ||
+    (editingTx ? 'once' : sameKind[0] ? `src:${sameKind[0].id}` : categoryId === 'cat_salary' ? 'monthly' : 'once');
 
   const filteredCategories = useMemo(
     () => data.categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense')),
@@ -37,6 +56,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    setRepeatPick('');
     if (editingTx) {
       setType(editingTx.type);
       setAmount(String(editingTx.amount));
@@ -52,8 +72,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setAmount('');
       setToAmount('');
       setDescription('');
-      const firstAcc = data.accounts[0]?.id || '';
-      const secondAcc = data.accounts[1]?.id || firstAcc;
+      const firstAcc = accounts[0]?.id || '';
+      const secondAcc = accounts[1]?.id || firstAcc;
       setAccountId(firstAcc);
       setToAccountId(secondAcc);
       const cats = data.categories.filter((c) => c.type === (defaultType === 'income' ? 'income' : 'expense'));
@@ -61,7 +81,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setDate(getTodayISO());
       setNotes('');
     }
-  }, [open, editingTx, defaultType, data.accounts, data.categories]);
+  }, [open, editingTx, defaultType, accounts, data.categories]);
 
   useEffect(() => {
     if (type === 'transfer') return;
@@ -70,8 +90,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     }
   }, [type, filteredCategories, categoryId]);
 
-  const sourceAcc = data.accounts.find((a) => a.id === accountId);
-  const destAcc = data.accounts.find((a) => a.id === toAccountId);
+  const canTransfer = accounts.length > 1 || editingTx?.type === 'transfer';
+  const sourceAcc = accounts.find((a) => a.id === accountId);
+  const destAcc = accounts.find((a) => a.id === toAccountId);
   const isCrossCurrency =
     type === 'transfer' && sourceAcc && destAcc && sourceAcc.currency !== destAcc.currency;
 
@@ -120,10 +141,17 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       notes: notes.trim() || undefined,
     };
 
+    const linkRepeat = (txId: string) => {
+      if (!asksRepeat || repeat === 'once') return;
+      if (repeat.startsWith('src:')) repeatIncome(txId, { sourceId: repeat.slice(4) });
+      else repeatIncome(txId, { frequency: repeat as IncomeFrequency });
+    };
+
     if (editingTx) {
       updateTransaction({ ...editingTx, ...payload });
+      linkRepeat(editingTx.id);
     } else {
-      addTransaction(payload);
+      linkRepeat(addTransaction(payload).id);
       notify(
         type === 'income'
           ? 'Ingreso registrado y sincronizado en vivo'
@@ -147,14 +175,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Type switcher */}
         <div
-          className="grid grid-cols-3 gap-1.5 p-1 rounded-full"
+          className={`grid ${canTransfer ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 p-1 rounded-full`}
           style={{ background: 'var(--glass2)', border: '1px solid var(--line)' }}
         >
           {[
             { id: 'expense' as const, label: 'Gasto', icon: ArrowUpRight },
             { id: 'income' as const, label: 'Ingreso', icon: ArrowDownLeft },
             { id: 'transfer' as const, label: 'Transferir', icon: ArrowLeftRight },
-          ].map((tab) => {
+          ].filter((tab) => tab.id !== 'transfer' || canTransfer).map((tab) => {
             const Icon = tab.icon;
             const selected = type === tab.id;
             return (
@@ -240,22 +268,24 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
         {/* Accounts */}
         <div className={`grid ${type === 'transfer' ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-3`}>
-          <div>
-            <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-              {type === 'income' ? 'Cuenta donde ingresa' : 'Cuenta de origen'}
-            </label>
-            <select
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="rb-input text-sm"
-            >
-              {data.accounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.icon} {acc.name} · {formatMoney(acc.balance, acc.currency, data.settings.privacyMode)}
-                </option>
-              ))}
-            </select>
-          </div>
+          {accounts.length > 1 && (
+            <div>
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                {type === 'income' ? 'Cuenta donde ingresa' : 'Cuenta de origen'}
+              </label>
+              <select
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className="rb-input text-sm"
+              >
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.icon} {acc.name} · {formatMoney(acc.balance, acc.currency, data.settings.privacyMode)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {type === 'transfer' && (
             <div>
@@ -267,7 +297,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               onChange={(e) => setToAccountId(e.target.value)}
               className="rb-input text-sm"
             >
-              {data.accounts.map((acc) => (
+              {accounts.map((acc) => (
                 <option key={acc.id} value={acc.id}>
                   {acc.icon} {acc.name} · {formatMoney(acc.balance, acc.currency, data.settings.privacyMode)}
                 </option>
@@ -298,7 +328,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         {type !== 'transfer' && (
           <div>
             <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--ink2)' }}>
-              Categoría
+              {type === 'income' ? '¿Qué ingreso es?' : 'Categoría'}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-44 overflow-y-auto rb-scroll pr-1">
               {filteredCategories.map((cat) => {
@@ -307,7 +337,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   <button
                     key={cat.id}
                     type="button"
-                    onClick={() => setCategoryId(cat.id)}
+                    onClick={() => {
+                      setCategoryId(cat.id);
+                      setRepeatPick('');
+                    }}
                     className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-xs font-medium transition-all"
                     style={
                       active
@@ -332,6 +365,40 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           </div>
         )}
 
+        {asksRepeat && (
+          <div role="group" aria-label="¿Se repite?">
+            <p className="text-xs font-semibold mb-1.5" style={{ color: 'var(--ink2)' }}>
+              ¿Se repite?
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                ...sameKind.map((s) => ({ id: `src:${s.id}` as Repeat, label: `Es mi «${s.name}» de siempre` })),
+                ...REPEAT_OPTIONS,
+              ].map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setRepeatPick(o.id)}
+                  aria-pressed={repeat === o.id}
+                  className="px-3.5 min-h-[40px] rounded-full text-xs font-semibold text-left"
+                  style={
+                    repeat === o.id
+                      ? { background: 'var(--ok)', border: '1px solid var(--ok)', color: '#121311' }
+                      : { background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--ink2)' }
+                  }
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            {repeat !== 'once' && !repeat.startsWith('src:') && (
+              <p className="text-xs mt-2" style={{ color: 'var(--ink3)' }}>
+                También se guarda en «Sueldos» para la próxima vez.
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Description & Date */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -347,7 +414,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   ? 'Ej. Sueldo quincena, Bono...'
                   : type === 'expense'
                     ? 'Ej. Supermercado, Luz, Almuerzo...'
-                    : 'Ej. Pago tarjeta o recarga Yape'
+                    : 'Ej. Pago de tarjeta'
               }
               className="rb-input text-sm"
             />

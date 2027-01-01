@@ -6,7 +6,7 @@ import { Currency, Debt, DebtDirection } from '../types';
 import { convertCurrency, formatFullDate, formatMoney, getTodayISO } from '../utils/format';
 
 export const DebtsView: React.FC = () => {
-  const { data, saveDebt, deleteDebt, recordDebtPayment } = useFinance();
+  const { data, accounts, saveDebt, deleteDebt, recordDebtPayment } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [tab, setTab] = useState<DebtDirection>('i_owe');
@@ -62,7 +62,7 @@ export const DebtsView: React.FC = () => {
     setPayingDebt(d);
     const remaining = Math.max(0, d.totalAmount - d.paidAmount);
     setPayAmt(String(d.monthlyInstallment && d.monthlyInstallment < remaining ? d.monthlyInstallment : remaining));
-    setPayAcc(data.accounts[0]?.id || '');
+    setPayAcc(accounts[0]?.id || '');
     setPayDate(getTodayISO());
     setPayNote('');
     setCreateTx(true);
@@ -355,16 +355,18 @@ export const DebtsView: React.FC = () => {
             <input type="number" step="0.01" min="0.01" required value={payAmt} onChange={(e) => setPayAmt(e.target.value)} className="rb-input font-num text-xl font-extrabold py-3" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>Cuenta</label>
-              <select value={payAcc} onChange={(e) => setPayAcc(e.target.value)} className="rb-input text-sm">
-                {data.accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.icon} {a.name} ({a.currency})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {accounts.length > 1 && (
+              <div>
+                <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>Cuenta</label>
+                <select value={payAcc} onChange={(e) => setPayAcc(e.target.value)} className="rb-input text-sm">
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.icon} {a.name} ({a.currency})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>Fecha</label>
               <input type="date" required value={payDate} onChange={(e) => setPayDate(e.target.value)} className="rb-input text-sm" />

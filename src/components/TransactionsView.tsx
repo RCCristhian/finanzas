@@ -26,7 +26,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   onEditTx,
   onOpenNewTx,
 }) => {
-  const { data, deleteTransaction } = useFinance();
+  const { data, accounts, deleteTransaction } = useFinance();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [query, setQuery] = useState('');
@@ -36,7 +36,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const [scope, setScope] = useState<'month' | 'all'>('month');
 
   const catMap = useMemo(() => new Map(data.categories.map((c) => [c.id, c])), [data.categories]);
-  const accMap = useMemo(() => new Map(data.accounts.map((a) => [a.id, a])), [data.accounts]);
+  const accMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -180,18 +180,20 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
             <option value="transfer">Solo Transferencias</option>
           </select>
 
-          <select
-            value={accountFilter}
-            onChange={(e) => setAccountFilter(e.target.value)}
-            className="rb-input py-2 text-xs font-medium"
-          >
-            <option value="all">Todas las cuentas</option>
-            {data.accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.icon} {a.name}
-              </option>
-            ))}
-          </select>
+          {accounts.length > 1 && (
+            <select
+              value={accountFilter}
+              onChange={(e) => setAccountFilter(e.target.value)}
+              className="rb-input py-2 text-xs font-medium"
+            >
+              <option value="all">Todas las cuentas</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.icon} {a.name}
+                </option>
+              ))}
+            </select>
+          )}
 
           <select
             value={categoryFilter}

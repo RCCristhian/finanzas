@@ -57,7 +57,7 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
   mode,
   onClose,
 }) => {
-  const { data, saveBill, saveIncomeSource, payBill, notify } = useFinance();
+  const { data, accounts, saveBill, saveIncomeSource, payBill, notify } = useFinance();
   const primaryCurrency = data.settings.primaryCurrency;
 
   const [tab, setTab] = useState<RecurringQuickMode>(mode);
@@ -65,7 +65,7 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<Currency>(primaryCurrency);
   const [categoryId, setCategoryId] = useState('cat_subscriptions');
-  const [accountId, setAccountId] = useState(data.accounts[0]?.id || '');
+  const [accountId, setAccountId] = useState(accounts[0]?.id || '');
   const [billFreq, setBillFreq] = useState<BillFrequency>('monthly');
   const [dueDate, setDueDate] = useState(getTodayISO());
   const [incFreq, setIncFreq] = useState<IncomeFrequency>('monthly');
@@ -84,7 +84,7 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
     setName('');
     setAmount('');
     setCurrency(primaryCurrency);
-    setAccountId(data.accounts[0]?.id || '');
+    setAccountId(accounts[0]?.id || '');
     setDueDate(getTodayISO());
     setBillFreq('monthly');
     setIncFreq('monthly');
@@ -95,7 +95,7 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
     setRemainingCuotas('3');
     setTotalCuotas('');
     setCategoryId(mode === 'expense' ? 'cat_subscriptions' : 'cat_salary');
-  }, [open, mode, primaryCurrency, data.accounts]);
+  }, [open, mode, primaryCurrency, accounts]);
 
   const selectExpensePreset = (p: (typeof SUBSCRIPTION_PRESETS)[number]) => {
     setName(p.label === 'MercadoLibre (Cuotas)' ? 'MercadoLibre - ' : p.label);
@@ -383,22 +383,24 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
 
         {/* Account & Notes */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-              {tab === 'expense' ? 'Cuenta / tarjeta con la que pagas' : 'Cuenta donde depositan'}
-            </label>
-            <select
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="rb-input text-sm"
-            >
-              {data.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.icon} {a.name} ({a.currency})
-                </option>
-              ))}
-            </select>
-          </div>
+          {accounts.length > 1 && (
+            <div>
+              <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
+                {tab === 'expense' ? 'Cuenta / tarjeta con la que pagas' : 'Cuenta donde depositan'}
+              </label>
+              <select
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className="rb-input text-sm"
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.icon} {a.name} ({a.currency})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
               Nota (opcional)
