@@ -25,6 +25,7 @@ import {
   TrendingDown,
   Tv,
   Repeat,
+  Zap,
 } from 'lucide-react';
 import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { NavTab, Transaction, TransactionType } from './types';
@@ -39,6 +40,7 @@ import { DebtsView } from './components/DebtsView';
 import { GoalsView } from './components/GoalsView';
 import { TransactionModal } from './components/TransactionModal';
 import { RecurringQuickModal, RecurringQuickMode } from './components/RecurringQuickModal';
+import { QuickView } from './components/QuickView';
 import { PinLockScreen } from './components/PinLockScreen';
 
 // Se descargan solo al abrirlas: los gráficos de Reportes pesan tanto como el resto de la página.
@@ -64,6 +66,12 @@ const NAV_ITEMS: Array<{
   { id: 'reports', label: 'Reportes', shortLabel: 'Reportes', icon: BarChart3 },
 ];
 
+/** En el celular, o guardada como app, se abre directo en el registro rápido. */
+const startsQuick = (): boolean =>
+  window.matchMedia('(max-width: 767px)').matches ||
+  window.matchMedia('(display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
 const AppShell: React.FC = () => {
   const { data, syncStatus, lastSyncedAt, toast, updateSettings, syncNow } = useFinance();
 
@@ -77,6 +85,7 @@ const AppShell: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileAddSheetOpen, setMobileAddSheetOpen] = useState(false);
   const [pinUnlocked, setPinUnlocked] = useState(false);
+  const [quick, setQuick] = useState(startsQuick);
 
   const isCurrentMonth = selectedMonth === getCurrentMonthKey();
 
@@ -107,6 +116,37 @@ const AppShell: React.FC = () => {
         userName={data.settings.userName}
         onUnlock={() => setPinUnlocked(true)}
       />
+    );
+  }
+
+  const toastBox = toast && (
+    <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none max-w-[calc(100vw-32px)]">
+      <div
+        className="rb-glass relative px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-2"
+        style={{ background: 'var(--glass-strong)' }}
+      >
+        <span
+          className="w-2 h-2 rounded-full shrink-0"
+          style={{
+            background:
+              toast.tone === 'error'
+                ? 'var(--bad)'
+                : toast.tone === 'info'
+                  ? 'var(--blue)'
+                  : 'var(--ok)',
+          }}
+        />
+        <span>{toast.text}</span>
+      </div>
+    </div>
+  );
+
+  if (quick) {
+    return (
+      <>
+        <QuickView onOpenFull={() => setQuick(false)} />
+        {toastBox}
+      </>
     );
   }
 
@@ -235,6 +275,19 @@ const AppShell: React.FC = () => {
               }
             >
               <RefreshCw className={`w-4 h-4 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              onClick={() => {
+                setQuick(true);
+                window.scrollTo(0, 0);
+              }}
+              className="w-9 h-9 rounded-full flex items-center justify-center transition-colors"
+              style={{ background: 'var(--glass2)', border: '1px solid var(--line)', color: 'var(--hanko-hi)' }}
+              title="Registro rápido"
+              aria-label="Registro rápido"
+            >
+              <Zap className="w-4 h-4" />
             </button>
 
             <button
@@ -603,28 +656,7 @@ const AppShell: React.FC = () => {
         onClose={() => setRecurringModalOpen(false)}
       />
 
-      {/* Floating Toast */}
-      {toast && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none max-w-[calc(100vw-32px)]">
-          <div
-            className="rb-glass relative px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-2"
-            style={{ background: 'var(--glass-strong)' }}
-          >
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{
-                background:
-                  toast.tone === 'error'
-                    ? 'var(--bad)'
-                    : toast.tone === 'info'
-                      ? 'var(--blue)'
-                      : 'var(--ok)',
-              }}
-            />
-            <span>{toast.text}</span>
-          </div>
-        </div>
-      )}
+      {toastBox}
     </div>
   );
 };

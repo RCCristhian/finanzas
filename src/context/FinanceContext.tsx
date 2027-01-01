@@ -34,6 +34,7 @@ import {
   pushLiveCloud,
   setActiveRoomId,
 } from '../services/liveSync';
+import { applyOps, QuickOp, readOps, writeOps } from '../utils/quickOps';
 
 const STORAGE_KEY = 'cf_finance_data_v4';
 
@@ -97,6 +98,9 @@ function hydrateData(incoming: Partial<FinanceData> | null): FinanceData {
   };
 }
 
+/** Lista de espera del registro rápido (ver utils/quickOps.ts) */
+const QUICK_KEY = `${STORAGE_KEY}_rapido`;
+
 function loadLocalData(): { data: FinanceData; hadLocal: boolean } {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -127,6 +131,14 @@ interface FinanceContextValue {
   addTransaction: (tx: Omit<Transaction, 'id' | 'createdAt'>) => Transaction;
   updateTransaction: (tx: Transaction) => void;
   deleteTransaction: (id: string) => void;
+
+  // Registro rápido
+  /** Falso solo cuando este equipo todavía no ha cargado nunca los datos. */
+  ready: boolean;
+  /** Cuántos registros rápidos faltan subir a la nube. */
+  quickPending: number;
+  quickAdd: (tx: Omit<Transaction, 'id' | 'createdAt'>) => Transaction;
+  quickUndo: (id: string) => void;
 
   // Accounts
   saveAccount: (acc: Omit<Account, 'id'> & { id?: string }) => void;
@@ -199,6 +211,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const skipNextPushRef = useRef(false);
   const isPushingRef = useRef(false);
   const dirtyLocalRef = useRef(false);
+  // Turno de sincronización: evita que dos pasadas a la vez se pisen los registros rápidos.
+  const turnRef = useRef(0);
+  const [quickPending, setQuickPending] = useState(() => readOps(QUICK_KEY).length);
+  const saveOps = useCallback((ops: QuickOp[]) => {
+    writeOps(QUICK_KEY, ops);
+    setQuickPending(ops.length);
+  }, []);
 
   const notify = useCallback((text: string, tone: 'success' | 'error' | 'info' = 'success') => {
     const id = generateId('toast');
@@ -223,6 +242,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const mutateData = useCallback((updater: (prev: FinanceData) => FinanceData) => {
     dirtyLocalRef.current = true;
     hadLocalRef.current = true;
+    // Desde aquí se sube el documento completo, que ya incluye los registros rápidos.
+    saveOps([]);
     setData((prev) => {
       const next: FinanceData = {
         ...updater(prev),
@@ -235,8 +256,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       return next;
     });
-  }, []);
+  }, [saveOps]);
 
+  const syncNowRef = useRef<((direction?: 'auto' | 'push' | 'pull', silent?: boolean) => Promise<void>) | null>(null);
   const syncNow = useCallback(
     async (direction: 'auto' | 'push' | 'pull' = 'auto', silent = false) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -244,6 +266,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return;
       }
       if (isPushingRef.current && direction === 'auto') return;
+      if (direction !== 'push' && turnRef.current && Date.now() - turnRef.current < 20000) return;
+      const turn = direction === 'push' ? 0 : Date.now();
+      if (turn) turnRef.current = turn;
 
       if (!silent) setSyncStatus('syncing');
       setSyncError(null);
@@ -263,6 +288,37 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
         const remote = await pullLiveCloud(currentRoom);
 
+        // Registros rápidos en espera: se suman a lo que haya en la nube en vez de reemplazarlo.
+        const ops = readOps(QUICK_KEY);
+        if (remote && ops.length && !dirtyLocalRef.current) {
+          if (turnRef.current !== turn) return;
+          isPushingRef.current = true;
+          const local = dataRef.current;
+          const localIsNewer =
+            hadLocalRef.current &&
+            new Date(local.updatedAt || 0).getTime() > new Date(remote.updatedAt || 0).getTime() + 300;
+          const merged: FinanceData = {
+            ...applyOps(localIsNewer ? local : hydrateData(remote), ops, applyTransactionToAccounts),
+            updatedAt: new Date().toISOString(),
+          };
+          const syncedAt = await pushLiveCloud(merged, currentRoom);
+          isPushingRef.current = false;
+          if (!dirtyLocalRef.current) {
+            const sentKeys = new Set(ops.map((o) => o.key));
+            const rest = readOps(QUICK_KEY).filter((o) => !sentKeys.has(o.key));
+            const next = applyOps(merged, rest, applyTransactionToAccounts);
+            skipNextPushRef.current = true;
+            hadLocalRef.current = true;
+            setData(next);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+            saveOps(rest);
+            if (rest.length) window.setTimeout(() => syncNowRef.current?.('auto', true), 50);
+          }
+          setLastSyncedAt(syncedAt);
+          setSyncStatus('synced');
+          return;
+        }
+
         if (!remote) {
           // First time ever on this room: publish initial demo data to cloud!
           isPushingRef.current = true;
@@ -270,6 +326,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           localStorage.setItem(STORAGE_KEY, JSON.stringify(dataRef.current));
           hadLocalRef.current = true;
           dirtyLocalRef.current = false;
+          saveOps([]);
           setLastSyncedAt(syncedAt);
           setSyncStatus('synced');
           isPushingRef.current = false;
@@ -310,9 +367,51 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const msg = err instanceof Error ? err.message : 'Error de sincronización';
         setSyncError(msg);
         setSyncStatus('error');
+      } finally {
+        if (turn && turnRef.current === turn) turnRef.current = 0;
       }
     },
-    [notify]
+    [notify, saveOps]
+  );
+  syncNowRef.current = syncNow;
+
+  const pushQuickOp = useCallback(
+    (op: QuickOp) => {
+      if (dirtyLocalRef.current) {
+        mutateData((prev) => applyOps(prev, [op], applyTransactionToAccounts));
+        return;
+      }
+      saveOps([...readOps(QUICK_KEY), op]);
+      setData((prev) => {
+        // Conserva updatedAt: la fecha nueva se pone al sumarlo a la nube.
+        const next = applyOps(prev, [op], applyTransactionToAccounts);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // sin espacio en el equipo
+        }
+        return next;
+      });
+      void syncNow('auto', true);
+    },
+    [mutateData, saveOps, syncNow]
+  );
+
+  const quickAdd = useCallback(
+    (txInput: Omit<Transaction, 'id' | 'createdAt'>): Transaction => {
+      const tx: Transaction = { ...txInput, id: generateId('tx'), createdAt: new Date().toISOString() };
+      pushQuickOp({ key: `add:${tx.id}`, add: tx });
+      return tx;
+    },
+    [pushQuickOp]
+  );
+
+  const quickUndo = useCallback(
+    (id: string) => {
+      pushQuickOp({ key: `del:${id}`, del: id });
+      notify('Listo, no se guardó', 'info');
+    },
+    [pushQuickOp, notify]
   );
 
   // Automatic push after any local change (600ms debounce)
@@ -985,6 +1084,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         syncError,
         toast,
         notify,
+        ready: hadLocalRef.current || lastSyncedAt !== null,
+        quickPending,
+        quickAdd,
+        quickUndo,
         addTransaction,
         updateTransaction,
         deleteTransaction,
