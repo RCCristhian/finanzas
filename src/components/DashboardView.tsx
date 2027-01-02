@@ -2,15 +2,12 @@ import React, { useMemo, useState } from 'react';
 import {
   TrendingUp,
   TrendingDown,
-  ArrowLeftRight,
   CalendarClock,
   AlertTriangle,
   Plus,
   Target,
   Trophy,
   HandCoins,
-  Tv,
-  Repeat,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { Bill, NavTab, TransactionType } from '../types';
@@ -261,37 +258,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             </div>
 
-            {/* Right: Instant Action Buttons (Clean 2-col grid on mobile, inline flex on sm+) */}
+            {/* Solo gasto e ingreso: los fijos van en Pagos y el sueldo en Sueldos */}
             <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 w-full xl:w-auto shrink-0">
-              <button onClick={() => onOpenNewTx('expense')} className="rb-btn h-11 sm:h-10 px-4 text-xs sm:text-sm col-span-2 sm:col-span-1">
+              <button onClick={() => onOpenNewTx('expense')} className="rb-btn h-11 px-3 sm:px-5 text-xs sm:text-sm">
                 <Plus className="w-4 h-4" /> Registrar Gasto
               </button>
               <button
                 onClick={() => onOpenNewTx('income')}
-                className="rb-btn-ghost h-10 px-3 sm:px-4 text-xs sm:text-sm"
+                className="rb-btn-ghost h-11 px-3 sm:px-5 text-xs sm:text-sm"
                 style={{ borderColor: 'rgba(127,209,168,0.45)', color: 'var(--ok)' }}
               >
-                <TrendingUp className="w-4 h-4 shrink-0" /> <span>Ingreso</span>
+                <TrendingUp className="w-4 h-4 shrink-0" /> <span>Registrar Ingreso</span>
               </button>
-              <button
-                onClick={() => onOpenRecurring('expense')}
-                className="rb-btn-ghost h-10 px-3 sm:px-4 text-xs sm:text-sm"
-                style={{ borderColor: 'rgba(240,184,102,0.5)', color: 'var(--warn)' }}
-              >
-                <Tv className="w-4 h-4 shrink-0" /> <span>Netflix / Fijos</span>
-              </button>
-              <button
-                onClick={() => onOpenRecurring('income')}
-                className={`rb-btn-ghost h-10 px-3 sm:px-4 text-xs sm:text-sm ${accounts.length > 1 ? '' : 'col-span-2 sm:col-span-1'}`}
-                style={{ borderColor: 'rgba(157,184,240,0.45)', color: 'var(--blue)' }}
-              >
-                <Repeat className="w-4 h-4 shrink-0" /> <span>Sueldo fijo</span>
-              </button>
-              {accounts.length > 1 && (
-                <button onClick={() => onOpenNewTx('transfer')} className="rb-btn-ghost h-10 px-3 sm:px-3.5 text-xs sm:text-sm">
-                  <ArrowLeftRight className="w-4 h-4 shrink-0" /> <span>Transferir</span>
-                </button>
-              )}
             </div>
           </div>
         </div>
