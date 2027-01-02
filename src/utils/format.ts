@@ -81,7 +81,16 @@ export function formatShortDate(isoDate: string): string {
   return date.toLocaleDateString('es-PE', {
     day: '2-digit',
     month: 'short',
+    ...(y !== new Date().getFullYear() && { year: 'numeric' }),
   });
+}
+
+/** «Ene», o «Dic 26» si es de otro año. */
+export function formatShortMonth(monthKey: string): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  const label = new Date(y, m - 1, 1).toLocaleDateString('es-PE', { month: 'short' }).replace('.', '');
+  const year = y === new Date().getFullYear() ? '' : ` ${String(y).slice(-2)}`;
+  return label.charAt(0).toUpperCase() + label.slice(1) + year;
 }
 
 export function formatFullDate(isoDate: string): string {

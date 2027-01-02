@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   ArrowLeftRight,
@@ -30,6 +30,7 @@ import {
 import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { NavTab, Transaction, TransactionType } from './types';
 import { daysUntil, formatMonthLabel, getCurrentMonthKey, shiftMonth } from './utils/format';
+import { useToday } from './utils/today';
 import { DashboardView } from './components/DashboardView';
 import { TransactionsView } from './components/TransactionsView';
 import { BillsView } from './components/BillsView';
@@ -85,7 +86,16 @@ const AppShell: React.FC = () => {
   const [mobileAddSheetOpen, setMobileAddSheetOpen] = useState(false);
   const [quick, setQuick] = useState(startsQuick);
 
-  const isCurrentMonth = selectedMonth === getCurrentMonthKey();
+  // Si la página queda abierta al cambiar de mes o de año, pasa sola al mes nuevo.
+  const thisMonth = useToday().slice(0, 7);
+  const lastMonthRef = useRef(thisMonth);
+  useEffect(() => {
+    const before = lastMonthRef.current;
+    lastMonthRef.current = thisMonth;
+    if (before !== thisMonth) setSelectedMonth((m) => (m === before ? thisMonth : m));
+  }, [thisMonth]);
+
+  const isCurrentMonth = selectedMonth === thisMonth;
 
   // Solo avisa de lo urgente: vencido o que vence en 3 días.
   const urgentBillsCount = data.bills.filter((b) => b.status === 'pending' && daysUntil(b.dueDate) <= 3).length;

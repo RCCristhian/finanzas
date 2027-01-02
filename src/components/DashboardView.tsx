@@ -23,8 +23,10 @@ import {
   daysUntil,
   formatMoney,
   formatShortDate,
+  formatShortMonth,
   shiftMonth,
 } from '../utils/format';
+import { useToday } from '../utils/today';
 
 interface DashboardViewProps {
   selectedMonth: string;
@@ -42,6 +44,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenRecurring,
 }) => {
   const { data, accounts } = useFinance();
+  const today = useToday();
   const [payingBill, setPayingBill] = useState<Bill | null>(null);
   const { primaryCurrency, privacyMode } = data.settings;
   const [chartMode, setChartMode] = useState<'flow' | 'expense'>('flow');
@@ -124,7 +127,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       .filter((b) => b.status === 'pending')
       .map((b) => ({ ...b, days: daysUntil(b.dueDate) }))
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  }, [data.bills]);
+  }, [data.bills, today]);
 
   const pendingBillsMonth = useMemo(() => {
     return upcomingBills
@@ -156,11 +159,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         if (tx.type === 'income') ing += val;
         if (tx.type === 'expense') gas += val;
       }
-      const [y, mm] = m.split('-').map(Number);
-      const short = new Date(y, mm - 1, 1).toLocaleDateString('es-PE', { month: 'short' });
       arr.push({
         key: m,
-        label: short.charAt(0).toUpperCase() + short.slice(1).replace('.', ''),
+        label: formatShortMonth(m),
         income: Math.round(ing * 100) / 100,
         expense: Math.round(gas * 100) / 100,
         isCurrent: m === selectedMonth,

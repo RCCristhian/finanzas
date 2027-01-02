@@ -95,8 +95,10 @@ export function forecastMonths(bills: Bill[], settings: AppSettings, months = 6)
       }
       const step = b.frequency === 'yearly' ? 12 : b.frequency === 'bimonthly' ? 2 : 0;
       if (step) {
+        // Si está vencido se debe en el primer mes, y los siguientes siguen en su fecha de siempre.
         const diff = monthDiff(b.dueDate.slice(0, 7), ym);
-        if (diff >= 0 && diff % step === 0) amount[g] += base;
+        const overdue = ym === start && b.dueDate.slice(0, 7) < start;
+        if (overdue || (diff >= 0 && diff % step === 0)) amount[g] += base;
       } else if (monthDiff(due, ym) >= 0) {
         amount[g] += toMonthlyEquivalent(base, b.frequency);
       }

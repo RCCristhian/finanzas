@@ -10,7 +10,8 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { useFinance } from '../context/FinanceContext';
-import { convertCurrency, formatFullDate, formatMoney, shiftMonth } from '../utils/format';
+import { convertCurrency, formatFullDate, formatMoney, formatShortMonth, shiftMonth } from '../utils/format';
+import { useToday } from '../utils/today';
 import { exportTransactionsCSV } from '../utils/export';
 
 interface ReportsViewProps {
@@ -19,6 +20,7 @@ interface ReportsViewProps {
 
 export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
   const { data, accounts } = useFinance();
+  const today = useToday();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const toPrimary = (amt: number, cur = primaryCurrency) =>
@@ -36,10 +38,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
         if (tx.type === 'income') ing += val;
         if (tx.type === 'expense') gas += val;
       }
-      const [y, mm] = m.split('-').map(Number);
-      const label = new Date(y, mm - 1, 1).toLocaleDateString('es-PE', { month: 'short' });
       arr.push({
-        month: label.charAt(0).toUpperCase() + label.slice(1).replace('.', ''),
+        month: formatShortMonth(m),
         Ingresos: Math.round(ing * 100) / 100,
         Gastos: Math.round(gas * 100) / 100,
         Ahorro: Math.round((ing - gas) * 100) / 100,
@@ -87,7 +87,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ selectedMonth }) => {
       .sort((a, b) => b.total - a.total);
 
     return { totalExp, totalInc, avgDaily, topExpenses, byAccount, txCount: txs.length };
-  }, [data.transactions, accounts, selectedMonth, data.settings]);
+  }, [data.transactions, accounts, selectedMonth, data.settings, today]);
 
   const catMap = useMemo(() => new Map(data.categories.map((c) => [c.id, c])), [data.categories]);
 

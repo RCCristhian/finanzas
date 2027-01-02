@@ -3,6 +3,7 @@ import { Plus, Trash2, AlertTriangle, Target } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { Modal } from './Modal';
 import { convertCurrency, formatMoney } from '../utils/format';
+import { useToday } from '../utils/today';
 
 interface BudgetsViewProps {
   selectedMonth: string;
@@ -10,6 +11,7 @@ interface BudgetsViewProps {
 
 export const BudgetsView: React.FC<BudgetsViewProps> = ({ selectedMonth }) => {
   const { data, saveBudget, deleteBudget } = useFinance();
+  const today = useToday();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -29,7 +31,7 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({ selectedMonth }) => {
       return Math.max(1, lastDay - now.getDate() + 1);
     }
     return lastDay;
-  }, [selectedMonth]);
+  }, [selectedMonth, today]);
 
   const rule503020 = useMemo(() => {
     let income = 0;

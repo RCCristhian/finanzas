@@ -6,6 +6,7 @@ import { MonthlySummaryCard } from './MonthlySummaryCard';
 import { PayBillModal } from './PayBillModal';
 import { Bill, BillFrequency, Currency } from '../types';
 import { convertCurrency, daysUntil, formatFullDate, formatMoney, formatShortDate, getTodayISO } from '../utils/format';
+import { useToday } from '../utils/today';
 import {
   forecastMonths,
   groupOf,
@@ -49,6 +50,7 @@ const shortMonthLabel = (ym: string): string => {
 
 export const BillsView: React.FC = () => {
   const { data, accounts, saveBill, deleteBill, unmarkBillPaid } = useFinance();
+  const today = useToday();
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -151,7 +153,7 @@ export const BillsView: React.FC = () => {
   );
 
   const summary = useMemo(() => summarizeMonthly(data.bills, data.settings), [data.bills, data.settings]);
-  const forecast = useMemo(() => forecastMonths(data.bills, data.settings), [data.bills, data.settings]);
+  const forecast = useMemo(() => forecastMonths(data.bills, data.settings), [data.bills, data.settings, today]);
   const forecastMax = Math.max(1, ...forecast.map((m) => m.total));
 
   const oncePending = pendingBills.filter((b) => b.frequency === 'once' && !isInstallmentBill(b));

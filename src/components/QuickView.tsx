@@ -6,10 +6,10 @@ import {
   convertCurrency,
   CURRENCY_META,
   formatMoney,
-  getCurrentMonthKey,
   getTodayISO,
   roundMoney,
 } from '../utils/format';
+import { useToday } from '../utils/today';
 
 type QuickType = 'expense' | 'income';
 
@@ -40,6 +40,7 @@ function yesterdayISO(): string {
 
 export const QuickView: React.FC<{ onOpenFull: () => void }> = ({ onOpenFull }) => {
   const { data, accounts, ready, quickPending, syncStatus, quickAdd, quickUndo, updateSettings } = useFinance();
+  const today = useToday();
   const [type, setType] = useState<QuickType | null>(null);
   const [saved, setSaved] = useState<Transaction | null>(null);
 
@@ -47,7 +48,7 @@ export const QuickView: React.FC<{ onOpenFull: () => void }> = ({ onOpenFull }) 
   const primary = data.settings.primaryCurrency;
 
   const month = useMemo(() => {
-    const key = getCurrentMonthKey();
+    const key = today.slice(0, 7);
     let expense = 0;
     let income = 0;
     for (const t of data.transactions) {
@@ -57,7 +58,7 @@ export const QuickView: React.FC<{ onOpenFull: () => void }> = ({ onOpenFull }) 
       if (t.type === 'income') income += val;
     }
     return { expense, income };
-  }, [data.transactions, data.settings, primary]);
+  }, [data.transactions, data.settings, primary, today]);
 
   useEffect(() => {
     if (!saved) return;
