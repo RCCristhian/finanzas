@@ -270,10 +270,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
-      {/* Pronóstico y lo propio de cada quien */}
-      <ForecastCard worth={worth} />
-      <DashboardExtra />
-
       {/* Gasto mensual: suscripciones, fijos y cuotas */}
       {summary.total > 0 && (
         <section>
@@ -287,6 +283,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           />
         </section>
       )}
+
+      {/* Pronóstico y lo propio de cada quien */}
+      <ForecastCard worth={worth} />
+      <DashboardExtra />
 
       <section>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
