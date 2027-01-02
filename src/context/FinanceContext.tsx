@@ -31,6 +31,7 @@ import {
   roundMoney,
 } from '../utils/format';
 import {
+  DEFAULT_ROOM_ID,
   getActiveRoomId,
   pullLiveCloud,
   pushLiveCloud,
@@ -38,6 +39,7 @@ import {
 } from '../services/liveSync';
 import { accountsInUse } from '../utils/accounts';
 import { applyOps, QuickOp, readOps, writeOps } from '../utils/quickOps';
+import { hasContent, mergeData, sameData } from '../utils/merge';
 
 const STORAGE_KEY = 'cf_finance_data_v4';
 
@@ -103,6 +105,27 @@ function hydrateData(incoming: Partial<FinanceData> | null): FinanceData {
 
 /** Lista de espera del registro rápido (ver utils/quickOps.ts) */
 const QUICK_KEY = `${STORAGE_KEY}_rapido`;
+/** Lo último que este equipo y la nube tuvieron igual, y lo último que se envió (ver utils/merge.ts) */
+const BASE_KEY = `${STORAGE_KEY}_base`;
+const SENT_KEY = `${STORAGE_KEY}_enviado`;
+
+function readCopy(key: string): FinanceData | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? hydrateData(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCopy(key: string, data: FinanceData | null): void {
+  try {
+    if (data) localStorage.setItem(key, JSON.stringify(data));
+    else localStorage.removeItem(key);
+  } catch {
+    // sin espacio en el equipo
+  }
+}
 
 function loadLocalData(): { data: FinanceData; hadLocal: boolean } {
   try {
@@ -215,11 +238,19 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   roomRef.current = roomId;
   const hadLocalRef = useRef(initialRef.current.hadLocal);
   const pushTimerRef = useRef<number | null>(null);
-  const skipNextPushRef = useRef(false);
-  const isPushingRef = useRef(false);
   const dirtyLocalRef = useRef(false);
-  // Turno de sincronización: evita que dos pasadas a la vez se pisen los registros rápidos.
+  // Turno de sincronización: una pasada a la vez. Si se pide otra mientras tanto, va después.
   const turnRef = useRef(0);
+  const againRef = useRef(false);
+  const baseRef = useRef<FinanceData | null>(null);
+  // Copia con la que se abrió, sin los registros rápidos que faltaban subir
+  const startRef = useRef<FinanceData | null>(null);
+  if (!startRef.current)
+    startRef.current = applyOps(
+      data,
+      readOps(QUICK_KEY).flatMap((o) => ('add' in o ? [{ key: o.key, del: o.add.id }] : [])),
+      applyTransactionToAccounts
+    );
   const [quickPending, setQuickPending] = useState(() => readOps(QUICK_KEY).length);
   const saveOps = useCallback((ops: QuickOp[]) => {
     writeOps(QUICK_KEY, ops);
@@ -247,8 +278,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [data.settings.theme]);
 
   const mutateData = useCallback((updater: (prev: FinanceData) => FinanceData) => {
+    // Sin haber cargado los datos no se cambia nada: se estaría guardando una página en blanco.
+    if (!hadLocalRef.current) {
+      notify('Espera a que carguen tus datos', 'info');
+      return;
+    }
     dirtyLocalRef.current = true;
-    hadLocalRef.current = true;
     // Desde aquí se sube el documento completo, que ya incluye los registros rápidos.
     saveOps([]);
     setData((prev) => {
@@ -263,7 +298,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       return next;
     });
-  }, [saveOps]);
+  }, [notify, saveOps]);
 
   const syncNowRef = useRef<((direction?: 'auto' | 'push' | 'pull', silent?: boolean) => Promise<void>) | null>(null);
   const syncNow = useCallback(
@@ -272,110 +307,106 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setSyncStatus('offline');
         return;
       }
-      if (isPushingRef.current && direction === 'auto') return;
-      if (direction !== 'push' && turnRef.current && Date.now() - turnRef.current < 20000) return;
-      const turn = direction === 'push' ? 0 : Date.now();
-      if (turn) turnRef.current = turn;
+      if (turnRef.current && Date.now() - turnRef.current < 20000) {
+        if (direction !== 'auto' || readOps(QUICK_KEY).length) againRef.current = true;
+        return;
+      }
+      const turn = Date.now();
+      turnRef.current = turn;
 
       if (!silent) setSyncStatus('syncing');
       setSyncError(null);
 
+      const setBase = (next: FinanceData) => {
+        baseRef.current = next;
+        writeCopy(BASE_KEY, next);
+        writeCopy(SENT_KEY, null);
+      };
+      // Deja en la página lo que quedó en la nube. Lo que se haya tocado mientras tanto se conserva y va en otra pasada.
+      const adopt = (from: FinanceData, next: FinanceData) => {
+        const now = dataRef.current;
+        const clean = sameData(now, from);
+        dirtyLocalRef.current = !clean;
+        if (!clean) againRef.current = true;
+        if (clean && sameData(now, next) && now.updatedAt === next.updatedAt) return;
+        setData((prev) => {
+          const out = sameData(prev, from) ? next : mergeData(from, prev, next);
+          writeCopy(STORAGE_KEY, out);
+          return out;
+        });
+      };
+
       try {
         const currentRoom = roomRef.current;
-        if (direction === 'push') {
-          isPushingRef.current = true;
+        const cloud = await pullLiveCloud(currentRoom);
+        if (turnRef.current !== turn) return;
+
+        if (!cloud) {
+          // La nube no tiene nada. Solo se escribe si aquí hay datos; nunca una página en blanco.
+          if (!(hasContent(dataRef.current) || currentRoom !== DEFAULT_ROOM_ID)) throw new Error('No se encontraron tus datos en la nube');
           const sent = dataRef.current;
           const syncedAt = await pushLiveCloud(sent, currentRoom);
-          dirtyLocalRef.current = dataRef.current.updatedAt !== sent.updatedAt;
-          setLastSyncedAt(syncedAt);
-          setSyncStatus('synced');
-          isPushingRef.current = false;
-          return;
-        }
-
-        const remote = await pullLiveCloud(currentRoom);
-
-        // Registros rápidos en espera: se suman a lo que haya en la nube en vez de reemplazarlo.
-        const ops = readOps(QUICK_KEY);
-        if (remote && ops.length && !dirtyLocalRef.current) {
-          if (turnRef.current !== turn) return;
-          isPushingRef.current = true;
-          const local = dataRef.current;
-          const localIsNewer =
-            hadLocalRef.current &&
-            new Date(local.updatedAt || 0).getTime() > new Date(remote.updatedAt || 0).getTime() + 300;
-          const merged: FinanceData = {
-            ...applyOps(localIsNewer ? local : hydrateData(remote), ops, applyTransactionToAccounts),
-            updatedAt: new Date().toISOString(),
-          };
-          const syncedAt = await pushLiveCloud(merged, currentRoom);
-          isPushingRef.current = false;
-          if (!dirtyLocalRef.current) {
-            const sentKeys = new Set(ops.map((o) => o.key));
-            const rest = readOps(QUICK_KEY).filter((o) => !sentKeys.has(o.key));
-            const next = applyOps(merged, rest, applyTransactionToAccounts);
-            skipNextPushRef.current = true;
-            hadLocalRef.current = true;
-            setData(next);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-            saveOps(rest);
-            if (rest.length) window.setTimeout(() => syncNowRef.current?.('auto', true), 50);
-          }
-          setLastSyncedAt(syncedAt);
-          setSyncStatus('synced');
-          return;
-        }
-
-        if (!remote) {
-          // First time ever on this room: publish initial demo data to cloud!
-          isPushingRef.current = true;
-          const syncedAt = await pushLiveCloud(dataRef.current, currentRoom);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(dataRef.current));
           hadLocalRef.current = true;
-          dirtyLocalRef.current = false;
+          setBase(sent);
+          adopt(sent, sent);
           saveOps([]);
           setLastSyncedAt(syncedAt);
           setSyncStatus('synced');
-          isPushingRef.current = false;
           return;
         }
 
-        const remoteTime = new Date(remote.updatedAt || 0).getTime();
-        const localTime = new Date(dataRef.current.updatedAt || 0).getTime();
-
-        // If user never saved locally on this device, OR remote is newer, OR forced pull -> adopt remote
-        if (
-          direction === 'pull' ||
-          (!hadLocalRef.current && !dirtyLocalRef.current) ||
-          (!dirtyLocalRef.current && remoteTime > localTime + 300)
-        ) {
-          const hydrated = hydrateData(remote);
-          skipNextPushRef.current = true;
+        const remote = hydrateData(cloud);
+        if (!hadLocalRef.current) {
+          // Equipo sin datos guardados: se queda con los de la nube
           hadLocalRef.current = true;
-          setData(hydrated);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(hydrated));
-          setLastSyncedAt(new Date().toISOString());
-          setSyncStatus('synced');
-          if (direction === 'pull' && !silent) notify('Sincronizado con la nube');
-        } else if (dirtyLocalRef.current || localTime > remoteTime + 300) {
-          isPushingRef.current = true;
-          const sent = dataRef.current;
-          const syncedAt = await pushLiveCloud(sent, currentRoom);
-          dirtyLocalRef.current = dataRef.current.updatedAt !== sent.updatedAt;
-          setLastSyncedAt(syncedAt);
-          setSyncStatus('synced');
-          isPushingRef.current = false;
+          setBase(remote);
+          adopt(dataRef.current, remote);
         } else {
-          setLastSyncedAt(new Date().toISOString());
-          setSyncStatus('synced');
+          const ops = readOps(QUICK_KEY);
+          const before = dataRef.current;
+          const local = applyOps(before, ops, applyTransactionToAccounts);
+          const sentCopy = readCopy(SENT_KEY);
+          // Si la nube ya tiene lo último que se envió, aunque no llegó la respuesta, se parte de ahí
+          let base = sentCopy && sentCopy.updatedAt === remote.updatedAt ? sentCopy : baseRef.current || readCopy(BASE_KEY);
+          if (!base) {
+            // Primera vez con esta versión: lo guardado en el equipo, salvo que tenga algo sin subir
+            const start = startRef.current || before;
+            base = hasContent(start) && new Date(start.updatedAt || 0).getTime() > new Date(remote.updatedAt || 0).getTime() + 300 ? remote : start;
+          }
+          // La nube contestó con una copia anterior a la que ya se tenía: manda lo de este equipo
+          const time0 = (d: FinanceData) => new Date(d.updatedAt || 0).getTime();
+          if (time0(remote) < time0(base)) base = remote;
+          const merged = sameData(local, base) ? remote : mergeData(base, local, remote);
+          if (sameData(merged, remote)) {
+            setBase(remote);
+            adopt(before, remote);
+          } else {
+            const time = Math.max(Date.now(), new Date(remote.updatedAt || 0).getTime() + 1);
+            const sent = { ...merged, updatedAt: new Date(time).toISOString() };
+            writeCopy(SENT_KEY, sent);
+            await pushLiveCloud(sent, currentRoom);
+            if (turnRef.current !== turn) return;
+            setBase(sent);
+            adopt(before, sent);
+          }
+          const done = new Set(ops.map((o) => o.key));
+          if (ops.length) saveOps(readOps(QUICK_KEY).filter((o) => !done.has(o.key)));
         }
+        setLastSyncedAt(new Date().toISOString());
+        setSyncStatus('synced');
+        if (direction === 'pull' && !silent) notify('Sincronizado con la nube');
       } catch (err) {
-        isPushingRef.current = false;
         const msg = err instanceof Error ? err.message : 'Error de sincronización';
         setSyncError(msg);
         setSyncStatus('error');
       } finally {
-        if (turn && turnRef.current === turn) turnRef.current = 0;
+        if (turnRef.current === turn) {
+          turnRef.current = 0;
+          if (againRef.current) {
+            againRef.current = false;
+            window.setTimeout(() => syncNowRef.current?.('auto', true), 50);
+          }
+        }
       }
     },
     [notify, saveOps]
@@ -384,6 +415,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const pushQuickOp = useCallback(
     (op: QuickOp) => {
+      if (!hadLocalRef.current) return;
       if (dirtyLocalRef.current) {
         mutateData((prev) => applyOps(prev, [op], applyTransactionToAccounts));
         return;
@@ -428,10 +460,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isFirstRenderRef.current = false;
       return;
     }
-    if (skipNextPushRef.current) {
-      skipNextPushRef.current = false;
-      return;
-    }
+    if (!dirtyLocalRef.current) return;
     if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
     setSyncStatus('syncing');
     pushTimerRef.current = window.setTimeout(() => {
@@ -448,7 +477,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     syncNow('auto', false);
 
     const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && !isPushingRef.current) {
+      if (document.visibilityState === 'visible') {
         syncNow('auto', true);
       }
     }, 8000);
@@ -479,6 +508,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       roomRef.current = nextRoom;
       hadLocalRef.current = false;
       dirtyLocalRef.current = false;
+      baseRef.current = null;
+      writeCopy(BASE_KEY, null);
+      writeCopy(SENT_KEY, null);
+      turnRef.current = 0;
       await syncNow('auto', false);
       notify(`Espacio en vivo cambiado a "${nextRoom}"`);
     },

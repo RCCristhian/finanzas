@@ -73,7 +73,7 @@ const startsQuick = (): boolean =>
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 const AppShell: React.FC = () => {
-  const { data, accounts, syncStatus, lastSyncedAt, toast, updateSettings, syncNow } = useFinance();
+  const { data, ready, accounts, syncStatus, lastSyncedAt, toast, updateSettings, syncNow } = useFinance();
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
@@ -116,6 +116,25 @@ const AppShell: React.FC = () => {
     setRecurringMode(mode);
     setRecurringModalOpen(true);
   };
+
+  // Hasta tener los datos no se muestra ningún monto: un S/ 0.00 aquí no sería real.
+  if (!ready) {
+    const failed = syncStatus === 'error' || syncStatus === 'offline';
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-8 text-center">
+        <div className="rb-bg" />
+        <div className="relative rb-mark">S/</div>
+        <p className="relative text-sm" role="status" style={{ color: 'var(--ink2)' }}>
+          {failed ? 'No se pudieron cargar tus datos. Están guardados en la nube; revisa tu conexión.' : 'Cargando tus datos…'}
+        </p>
+        {failed && (
+          <button type="button" className="relative rb-btn h-11 px-6" onClick={() => syncNow('auto', false)}>
+            Reintentar
+          </button>
+        )}
+      </div>
+    );
+  }
 
   const toastBox = toast && (
     <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none max-w-[calc(100vw-32px)]">
