@@ -12,7 +12,7 @@ export function addDays(iso: string, n: number): string {
 }
 
 /** Días de pago de un mes. El 30 en febrero es el último día del mes. */
-function payDates(src: IncomeSource, month: string): string[] {
+export function payDates(src: IncomeSource, month: string): string[] {
   const [y, m] = month.split('-').map(Number);
   const last = new Date(y, m, 0).getDate();
   return [...new Set(src.payDays.map((d) => `${month}-${String(Math.min(d, last)).padStart(2, '0')}`))].sort();

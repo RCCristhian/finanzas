@@ -83,7 +83,8 @@ export interface Bill {
   dueDate: string; // YYYY-MM-DD
   frequency: BillFrequency;
   status: 'pending' | 'paid';
-  autoPay?: boolean;
+  /** Se paga solo en cada fecha desde esta. Vacío: a mano. Sin el dato: solas las suscripciones. */
+  autoFrom?: string;
   /** Optional: total installments for a purchase in cuotas (e.g. MercadoLibre 6 cuotas) */
   totalInstallments?: number;
   /** Optional: remaining installments left to pay (auto-decrements on each payment) */
@@ -156,6 +157,22 @@ export interface SavingsGoal {
   notes?: string;
 }
 
+export type DocKind = 'warranty' | 'id' | 'insurance' | 'domain' | 'license' | 'other';
+
+/** Algo que vence: una garantía, un documento, un seguro, un dominio o una licencia. */
+export interface Doc {
+  id: string;
+  kind: DocKind;
+  name: string;
+  expires: string; // YYYY-MM-DD
+  /** Cuántos días antes avisar. */
+  remindDays: number;
+  /** Garantías: fecha de compra y cuántos meses dura (0: se puso la fecha a mano). */
+  bought?: string;
+  months?: number;
+  notes?: string;
+}
+
 export interface AppSettings {
   primaryCurrency: Currency;
   /** Exchange rate relative to 1 USD (e.g., PEN: 3.75 means 1 USD = 3.75 PEN) */
@@ -167,6 +184,8 @@ export interface AppSettings {
   dismissedWelcome?: boolean;
   /** Los sueldos anotados antes de 2027 ya se pasaron a cobro automático */
   salariesAuto?: boolean;
+  /** Retiros de Ray-B que el dueño no quiere pasar a sus finanzas */
+  raybSkip?: string[];
 }
 
 export interface FinanceData {
@@ -180,6 +199,7 @@ export interface FinanceData {
   budgets: Budget[];
   debts: Debt[];
   goals: SavingsGoal[];
+  documents?: Doc[];
   settings: AppSettings;
 }
 
@@ -202,5 +222,6 @@ export type NavTab =
   | 'budgets'
   | 'debts'
   | 'goals'
+  | 'docs'
   | 'reports'
   | 'settings';

@@ -15,6 +15,7 @@ import {
   Category,
   Currency,
   Debt,
+  Doc,
   FinanceData,
   IncomeFrequency,
   IncomeSource,
@@ -39,6 +40,7 @@ import {
 } from '../services/liveSync';
 import { accountsInUse } from '../utils/accounts';
 import { applyOps, QuickOp, readOps, writeOps } from '../utils/quickOps';
+import { advanceBill, settleBills } from '../utils/autopay';
 import { activateSalaries, settleSalaries } from '../utils/salary';
 import { useToday } from '../utils/today';
 import { hasContent, mergeData, sameData } from '../utils/merge';
@@ -102,6 +104,7 @@ function hydrateData(incoming: Partial<FinanceData> | null): FinanceData {
     budgets: incoming.budgets || [],
     debts: incoming.debts || [],
     goals: incoming.goals || [],
+    documents: incoming.documents || [],
   };
 }
 
@@ -158,7 +161,8 @@ interface FinanceContextValue {
   notify: (text: string, tone?: 'success' | 'error' | 'info') => void;
 
   // Transactions
-  addTransaction: (tx: Omit<Transaction, 'id' | 'createdAt'>) => Transaction;
+  /** Con id fijo, el mismo movimiento no se agrega dos veces. */
+  addTransaction: (tx: Omit<Transaction, 'id' | 'createdAt'> & { id?: string }) => Transaction;
   updateTransaction: (tx: Transaction) => void;
   /** Une un ingreso con un sueldo o ingreso fijo: uno que ya existe, o uno nuevo con la frecuencia dada. */
   repeatIncome: (txId: string, repeat: { sourceId: string } | { frequency: IncomeFrequency }) => void;
@@ -201,6 +205,10 @@ interface FinanceContextValue {
   saveGoal: (goal: Omit<SavingsGoal, 'id'> & { id?: string }) => void;
   deleteGoal: (id: string) => void;
   contributeToGoal: (goalId: string, amount: number, accountId?: string, date?: string) => void;
+
+  // Garantías y documentos
+  saveDoc: (doc: Omit<Doc, 'id'> & { id?: string }) => void;
+  deleteDoc: (id: string) => void;
 
   // Categories
   saveCategory: (cat: Omit<Category, 'id'> & { id?: string }) => void;
@@ -474,17 +482,24 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [data.updatedAt, syncNow]);
 
-  // Sueldos automáticos: se agregan al abrir, con los datos de la nube ya cargados, y también si cambia el día
+  // Sueldos y suscripciones automáticos: se agregan al abrir, con los datos de la nube ya cargados, y también si cambia el día
   const today = useToday();
   useEffect(() => {
     if (!lastSyncedAt || syncStatus !== 'synced') return;
-    const settle = (d: FinanceData) => settleSalaries(activateSalaries(d), today, applyTransactionToAccounts);
+    const settle = (d: FinanceData) =>
+      settleBills(settleSalaries(activateSalaries(d), today, applyTransactionToAccounts), today, applyTransactionToAccounts);
     const before = dataRef.current;
     const after = settle(before);
     if (after === before) return;
     mutateData(settle);
-    if (after.transactions.length > before.transactions.length) notify('Tu sueldo se agregó solo');
-  }, [data.incomeSources, today, lastSyncedAt, syncStatus, mutateData, notify]);
+    const added = after.transactions.filter((t) => !before.transactions.some((b) => b.id === t.id));
+    const paid = added.filter((t) => t.type === 'expense').map((t) => t.description.replace('Pago: ', ''));
+    const said = [
+      added.length > paid.length ? 'Tu sueldo se agregó solo' : '',
+      paid.length ? (paid.length === 1 ? `${paid[0]} se pagó solo` : `${paid.length} pagos se descontaron solos`) : '',
+    ].filter(Boolean);
+    if (said.length) notify(said.join(' · '));
+  }, [data.incomeSources, data.bills, today, lastSyncedAt, syncStatus, mutateData, notify]);
 
   // Initial pull + live background polling every 8s + pull on tab focus
   useEffect(() => {
@@ -534,17 +549,21 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // --- CRUD Actions ---
   const addTransaction = useCallback(
-    (txInput: Omit<Transaction, 'id' | 'createdAt'>): Transaction => {
+    (txInput: Omit<Transaction, 'id' | 'createdAt'> & { id?: string }): Transaction => {
       const tx: Transaction = {
         ...txInput,
-        id: generateId('tx'),
+        id: txInput.id || generateId('tx'),
         createdAt: new Date().toISOString(),
       };
-      mutateData((prev) => ({
-        ...prev,
-        accounts: applyTransactionToAccounts(prev.accounts, tx, 1),
-        transactions: [tx, ...prev.transactions],
-      }));
+      mutateData((prev) =>
+        prev.transactions.some((t) => t.id === tx.id)
+          ? prev
+          : {
+              ...prev,
+              accounts: applyTransactionToAccounts(prev.accounts, tx, 1),
+              transactions: [tx, ...prev.transactions],
+            }
+      );
       return tx;
     },
     [mutateData]
@@ -728,40 +747,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         };
 
         const nextAccounts = applyTransactionToAccounts(prev.accounts, tx, 1);
-        const nextBills = prev.bills.map((b) => {
-          if (b.id !== billId) return b;
-          const history = [
-            { date, amount: roundMoney(paidAmount), transactionId: tx.id },
-            ...b.paidHistory,
-          ];
-          if (b.frequency === 'once') {
-            return { ...b, status: 'paid' as const, paidHistory: history };
-          }
-          if (typeof b.remainingInstallments === 'number' && b.remainingInstallments > 0) {
-            const nextRem = b.remainingInstallments - 1;
-            if (nextRem <= 0) {
-              return {
-                ...b,
-                status: 'paid' as const,
-                remainingInstallments: 0,
-                paidHistory: history,
-              };
-            }
-            return {
-              ...b,
-              status: 'pending' as const,
-              remainingInstallments: nextRem,
-              dueDate: addPeriodToDate(b.dueDate, b.frequency),
-              paidHistory: history,
-            };
-          }
-          return {
-            ...b,
-            status: 'pending' as const,
-            dueDate: addPeriodToDate(b.dueDate, b.frequency),
-            paidHistory: history,
-          };
-        });
+        const nextBills = prev.bills.map((b) =>
+          b.id === billId ? advanceBill(b, { date, amount: roundMoney(paidAmount), transactionId: tx.id }) : b
+        );
 
         return {
           ...prev,
@@ -1096,6 +1084,26 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [mutateData, notify]
   );
 
+  const saveDoc = useCallback(
+    (input: Omit<Doc, 'id'> & { id?: string }) => {
+      const doc: Doc = { ...input, id: input.id || generateId('doc') };
+      mutateData((prev) => {
+        const list = prev.documents || [];
+        return { ...prev, documents: list.some((d) => d.id === doc.id) ? list.map((d) => (d.id === doc.id ? doc : d)) : [...list, doc] };
+      });
+      notify('Guardado. Te avisaremos antes de que venza');
+    },
+    [mutateData, notify]
+  );
+
+  const deleteDoc = useCallback(
+    (id: string) => {
+      mutateData((prev) => ({ ...prev, documents: (prev.documents || []).filter((d) => d.id !== id) }));
+      notify('Eliminado', 'info');
+    },
+    [mutateData, notify]
+  );
+
   const saveCategory = useCallback(
     (catInput: Omit<Category, 'id'> & { id?: string }) => {
       mutateData((prev) => {
@@ -1205,6 +1213,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         saveGoal,
         deleteGoal,
         contributeToGoal,
+        saveDoc,
+        deleteDoc,
         saveCategory,
         deleteCategory,
         updateSettings,

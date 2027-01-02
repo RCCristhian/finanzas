@@ -3,6 +3,7 @@
  * vive en el repositorio del portal, en /acceso.js.
  */
 export interface Acceso {
+  supabaseClient(): Promise<{ auth: { getSession(): Promise<{ data: { session: { access_token: string } | null } }> } }>;
   guard(path: string): Promise<void>;
   offerFace(): Promise<void>;
   faceSupported(): Promise<boolean>;

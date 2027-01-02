@@ -10,9 +10,12 @@ import {
   HandCoins,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { paysAlone } from '../utils/autopay';
 import { Bill, NavTab, TransactionType } from '../types';
 import { RecurringQuickMode } from './RecurringQuickModal';
 import { MonthlySummaryCard } from './MonthlySummaryCard';
+import { FreeMonthCard } from './FreeMonthCard';
+import { DashboardExtra } from './DashboardExtra';
 import { PayBillModal } from './PayBillModal';
 import { isInstallmentBill, summarizeMonthly } from '../utils/recurring';
 import {
@@ -275,6 +278,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
+      {/* Lo que queda libre del mes, y lo propio de cada quien */}
+      <FreeMonthCard month={selectedMonth} onNavigate={onNavigate} />
+      <DashboardExtra />
+
       {/* Gasto mensual: suscripciones, fijos y cuotas */}
       {summary.total > 0 && (
         <section>
@@ -315,6 +322,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {upcomingBills.slice(0, 6).map((bill) => {
                   const cat = data.categories.find((c) => c.id === bill.categoryId);
                   const left = bill.remainingInstallments || 0;
+                  const alone = paysAlone(bill);
                   return (
                     <li key={bill.id} className="flex items-center gap-3 py-2.5" style={{ borderColor: 'var(--line)' }}>
                       <span className="text-lg w-7 text-center shrink-0" aria-hidden="true">
@@ -326,20 +334,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </p>
                         <p
                           className="text-xs mt-0.5"
-                          style={{ color: bill.days < 0 ? 'var(--bad)' : bill.days <= 3 ? 'var(--warn)' : 'var(--ink2)' }}
+                          style={{ color: alone ? 'var(--ok)' : bill.days < 0 ? 'var(--bad)' : bill.days <= 3 ? 'var(--warn)' : 'var(--ink2)' }}
                         >
                           {bill.days < 0
                             ? `Vencido hace ${Math.abs(bill.days)} d`
                             : bill.days === 0
-                              ? 'Vence hoy'
-                              : formatShortDate(bill.dueDate)}
+                              ? alone
+                                ? 'Se paga solo hoy'
+                                : 'Vence hoy'
+                              : `${alone ? 'Se paga solo el ' : ''}${formatShortDate(bill.dueDate)}`}
                           {isInstallmentBill(bill) && (left === 1 ? ', última cuota' : `, faltan ${left} cuotas`)}
                         </p>
                       </div>
                       <span className="font-num text-sm font-extrabold">{formatMoney(bill.amount, bill.currency, privacyMode)}</span>
-                      <button onClick={() => setPayingBill(bill)} className="rb-btn-ghost h-9 px-3.5 text-xs">
-                        Pagar
-                      </button>
+                      {!alone && (
+                        <button onClick={() => setPayingBill(bill)} className="rb-btn-ghost h-9 px-3.5 text-xs">
+                          Pagar
+                        </button>
+                      )}
                     </li>
                   );
                 })}

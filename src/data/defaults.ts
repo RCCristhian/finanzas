@@ -90,6 +90,7 @@ export function createInitialData(): FinanceData {
     budgets: [],
     debts: [],
     goals: [],
+    documents: [],
     settings: {
       primaryCurrency: 'PEN',
       ratesPerUsd: {

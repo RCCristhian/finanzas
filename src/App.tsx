@@ -26,6 +26,7 @@ import {
   Tv,
   Repeat,
   Zap,
+  FileCheck2,
 } from 'lucide-react';
 import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { NavTab, Transaction, TransactionType } from './types';
@@ -39,6 +40,9 @@ import { AccountsView } from './components/AccountsView';
 import { BudgetsView } from './components/BudgetsView';
 import { DebtsView } from './components/DebtsView';
 import { GoalsView } from './components/GoalsView';
+import { DocsView } from './components/DocsView';
+import { docState } from './utils/docs';
+import { paysAlone } from './utils/autopay';
 import { TransactionModal } from './components/TransactionModal';
 import { RecurringQuickModal, RecurringQuickMode } from './components/RecurringQuickModal';
 import { QuickView } from './components/QuickView';
@@ -63,6 +67,7 @@ const NAV_ITEMS: Array<{
   { id: 'budgets', label: 'Presupuestos', shortLabel: 'Topes', icon: Target },
   { id: 'debts', label: 'Deudas', shortLabel: 'Deudas', icon: HandCoins },
   { id: 'goals', label: 'Metas', shortLabel: 'Metas', icon: Trophy },
+  { id: 'docs', label: 'Documentos', shortLabel: 'Docs', icon: FileCheck2 },
   { id: 'reports', label: 'Reportes', shortLabel: 'Reportes', icon: BarChart3 },
 ];
 
@@ -72,10 +77,14 @@ const startsQuick = (): boolean =>
   window.matchMedia('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
+/** Se lee al cargar: la entrada (/acceso.js) limpia la dirección antes de mostrar la página. */
+const opensDocs = window.location.hash === '#documentos';
+
 const AppShell: React.FC = () => {
   const { data, ready, accounts, syncStatus, lastSyncedAt, toast, updateSettings, syncNow } = useFinance();
 
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  // El círculo abre directo en Documentos con /finanzas/#documentos
+  const [activeTab, setActiveTab] = useState<NavTab>(() => (opensDocs ? 'docs' : 'dashboard'));
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [txDefaultType, setTxDefaultType] = useState<TransactionType>('expense');
@@ -84,10 +93,11 @@ const AppShell: React.FC = () => {
   const [recurringMode, setRecurringMode] = useState<RecurringQuickMode>('expense');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileAddSheetOpen, setMobileAddSheetOpen] = useState(false);
-  const [quick, setQuick] = useState(startsQuick);
+  const [quick, setQuick] = useState(() => startsQuick() && !opensDocs);
 
   // Si la página queda abierta al cambiar de mes o de año, pasa sola al mes nuevo.
-  const thisMonth = useToday().slice(0, 7);
+  const today = useToday();
+  const thisMonth = today.slice(0, 7);
   const lastMonthRef = useRef(thisMonth);
   useEffect(() => {
     const before = lastMonthRef.current;
@@ -98,7 +108,9 @@ const AppShell: React.FC = () => {
   const isCurrentMonth = selectedMonth === thisMonth;
 
   // Solo avisa de lo urgente: vencido o que vence en 3 días.
-  const urgentBillsCount = data.bills.filter((b) => b.status === 'pending' && daysUntil(b.dueDate) <= 3).length;
+  const urgentBillsCount = data.bills.filter((b) => b.status === 'pending' && !paysAlone(b) && daysUntil(b.dueDate) <= 3).length;
+  const docsDue = (data.documents || []).filter((d) => docState(d, today) !== 'ok').length;
+  const alerts: Partial<Record<NavTab, number>> = { bills: urgentBillsCount, docs: docsDue };
   const isLight = data.settings.theme === 'light';
 
   const openNewTx = (type: TransactionType = 'expense') => {
@@ -344,9 +356,9 @@ const AppShell: React.FC = () => {
               <Settings className="w-4 h-4" />
             </button>
 
-            <button onClick={() => openNewTx('expense')} className="hidden md:inline-flex rb-btn h-9 px-3.5 text-[13px]">
+            <button onClick={() => openNewTx('expense')} className="hidden md:inline-flex rb-btn h-9 px-3.5 text-[13px]" title="Nuevo Movimiento" aria-label="Nuevo Movimiento">
               <Plus className="w-4 h-4" />
-              <span>Nuevo Movimiento</span>
+              <span className="hidden lg:inline">Nuevo Movimiento</span>
             </button>
           </div>
         </div>
@@ -421,12 +433,12 @@ const AppShell: React.FC = () => {
                 >
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{item.label}</span>
-                  {item.id === 'bills' && urgentBillsCount > 0 && (
+                  {!!alerts[item.id] && (
                     <span
                       className="min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold grid place-items-center text-white"
                       style={{ background: 'var(--hanko)' }}
                     >
-                      {urgentBillsCount}
+                      {alerts[item.id]}
                     </span>
                   )}
                 </button>
@@ -460,6 +472,7 @@ const AppShell: React.FC = () => {
         {activeTab === 'budgets' && <BudgetsView selectedMonth={selectedMonth} />}
         {activeTab === 'debts' && <DebtsView />}
         {activeTab === 'goals' && <GoalsView />}
+        {activeTab === 'docs' && <DocsView />}
         <Suspense fallback={<p className="text-sm py-10 text-center" style={{ color: 'var(--ink2)' }}>Cargando…</p>}>
           {activeTab === 'reports' && <ReportsView selectedMonth={selectedMonth} />}
           {activeTab === 'settings' && <SettingsSyncView />}
@@ -650,6 +663,9 @@ const AppShell: React.FC = () => {
                     >
                       <Icon className="w-4 h-4 shrink-0" />
                       <span className="truncate">{item.label}</span>
+                      {item.id === 'docs' && docsDue > 0 && (
+                        <span className="w-2 h-2 rounded-full shrink-0 ml-auto" style={{ background: 'var(--hanko-hi)' }} />
+                      )}
                     </button>
                   );
                 }

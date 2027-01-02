@@ -6,6 +6,7 @@ import { MonthlySummaryCard } from './MonthlySummaryCard';
 import { PayBillModal } from './PayBillModal';
 import { Bill, BillFrequency, Currency } from '../types';
 import { convertCurrency, daysUntil, formatFullDate, formatMoney, formatShortDate, getTodayISO } from '../utils/format';
+import { isAutoBill, paysAlone } from '../utils/autopay';
 import { useToday } from '../utils/today';
 import {
   forecastMonths,
@@ -68,6 +69,9 @@ export const BillsView: React.FC = () => {
   const [remainingCuotas, setRemainingCuotas] = useState('3');
   const [totalCuotas, setTotalCuotas] = useState('');
   const [notes, setNotes] = useState('');
+  // Sin elegir: solas las suscripciones, a mano lo demás
+  const [autoPick, setAutoPick] = useState<boolean | null>(null);
+  const autoOn = autoPick ?? (!isInstallment && categoryId === 'cat_subscriptions');
 
   const expenseCategories = useMemo(
     () => data.categories.filter((c) => c.type === 'expense'),
@@ -87,6 +91,7 @@ export const BillsView: React.FC = () => {
     setRemainingCuotas('3');
     setTotalCuotas('');
     setNotes('');
+    setAutoPick(null);
     setModalOpen(true);
   };
 
@@ -103,6 +108,7 @@ export const BillsView: React.FC = () => {
     setRemainingCuotas('3');
     setTotalCuotas('');
     setNotes('');
+    setAutoPick(null);
     setModalOpen(true);
   };
 
@@ -120,6 +126,7 @@ export const BillsView: React.FC = () => {
     setRemainingCuotas(hasCuotas ? String(bill.remainingInstallments) : '3');
     setTotalCuotas(bill.totalInstallments ? String(bill.totalInstallments) : '');
     setNotes(bill.notes || '');
+    setAutoPick(bill.autoFrom === undefined ? null : isAutoBill(bill));
     setModalOpen(true);
   };
 
@@ -139,6 +146,7 @@ export const BillsView: React.FC = () => {
       dueDate,
       frequency: isInstallment ? 'monthly' : frequency,
       status: editing?.status || 'pending',
+      autoFrom: !autoOn ? '' : editing && isAutoBill(editing) ? editing.autoFrom : today,
       remainingInstallments: remN,
       totalInstallments: totN,
       notes: notes.trim() || undefined,
@@ -182,11 +190,14 @@ export const BillsView: React.FC = () => {
   const renderBill = (bill: Bill) => {
     const cat = data.categories.find((c) => c.id === bill.categoryId);
     const days = daysUntil(bill.dueDate);
+    const alone = paysAlone(bill);
     const left = bill.remainingInstallments || 0;
     const total = Math.max(left, bill.totalInstallments || left);
     const when =
       days < 0
         ? `Venció hace ${Math.abs(days)} ${days === -1 ? 'día' : 'días'}`
+        : alone
+          ? `Se paga solo ${days === 0 ? 'hoy' : days === 1 ? 'mañana' : `el ${formatShortDate(bill.dueDate)}, en ${days} días`}`
         : days === 0
           ? 'Vence hoy'
           : days === 1
@@ -202,7 +213,7 @@ export const BillsView: React.FC = () => {
             <h4 className="text-[15px] font-bold leading-6 break-words" style={{ color: 'var(--ink)' }}>
               {bill.name}
             </h4>
-            <p className="text-xs mt-0.5" style={{ color: days < 0 ? 'var(--bad)' : days <= 3 ? 'var(--warn)' : 'var(--ink2)' }}>
+            <p className="text-xs mt-0.5" style={{ color: alone ? 'var(--ok)' : days < 0 ? 'var(--bad)' : days <= 3 ? 'var(--warn)' : 'var(--ink2)' }}>
               {when}
             </p>
           </div>
@@ -255,9 +266,13 @@ export const BillsView: React.FC = () => {
         )}
 
         <div className="flex items-center gap-1 mt-3">
-          <button type="button" onClick={() => setPayingBill(bill)} className="rb-btn-ghost flex-1 h-9">
-            Pagar
-          </button>
+          {alone ? (
+            <span className="flex-1" />
+          ) : (
+            <button type="button" onClick={() => setPayingBill(bill)} className="rb-btn-ghost flex-1 h-9">
+              Pagar
+            </button>
+          )}
           <button type="button" onClick={() => openEdit(bill)} className="rb-icon-btn" aria-label={`Editar ${bill.name}`} title="Editar">
             <Pencil className="w-4 h-4" />
           </button>
@@ -587,6 +602,18 @@ export const BillsView: React.FC = () => {
               </div>
             )}
           </div>
+
+          <label className="flex items-start gap-3 px-4 py-3 rounded-2xl cursor-pointer" style={{ background: 'var(--glass2)' }}>
+            <input type="checkbox" checked={autoOn} onChange={(e) => setAutoPick(e.target.checked)} className="w-5 h-5 mt-0.5 shrink-0" />
+            <span>
+              <span className="block text-sm font-semibold" style={{ color: 'var(--ink)' }}>
+                Pagar solo en su fecha
+              </span>
+              <span className="block text-xs mt-0.5" style={{ color: 'var(--ink2)' }}>
+                Se descuenta de tu saldo sin tocar «Pagar».
+              </span>
+            </span>
+          </label>
 
           <div>
             <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>

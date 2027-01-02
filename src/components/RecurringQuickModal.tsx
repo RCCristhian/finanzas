@@ -74,9 +74,11 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
   const [notes, setNotes] = useState('');
   const [auto, setAuto] = useState(true);
   const [logNow, setLogNow] = useState(false);
+  const [autoPick, setAutoPick] = useState<boolean | null>(null);
   const [isInstallment, setIsInstallment] = useState(false);
   const [remainingCuotas, setRemainingCuotas] = useState('3');
   const [totalCuotas, setTotalCuotas] = useState('');
+  const autoOn = autoPick ?? (!isInstallment && categoryId === 'cat_subscriptions');
 
   const amountInputRef = useRef<HTMLInputElement>(null);
 
@@ -93,6 +95,7 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
     setPayDays('31');
     setNotes('');
     setAuto(true);
+    setAutoPick(null);
     setLogNow(false);
     setIsInstallment(false);
     setRemainingCuotas('3');
@@ -139,6 +142,8 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
         dueDate,
         frequency: isInstallment ? 'monthly' : billFreq,
         status: 'pending',
+        // Si se registra pagado hoy, lo automático empieza con la siguiente fecha
+        autoFrom: autoOn ? addDays(getTodayISO(), logNow ? 1 : 0) : '',
         remainingInstallments: remN,
         totalInstallments: totN,
         notes: notes.trim() || undefined,
@@ -482,6 +487,20 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
               </div>
             )}
           </div>
+        )}
+
+        {tab === 'expense' && (
+          <label className="flex items-start gap-3 px-4 py-3 rounded-2xl cursor-pointer" style={{ background: 'var(--glass2)' }}>
+            <input type="checkbox" checked={autoOn} onChange={(e) => setAutoPick(e.target.checked)} className="w-5 h-5 mt-0.5 shrink-0" />
+            <span>
+              <span className="block text-sm font-semibold" style={{ color: 'var(--ink)' }}>
+                Pagar solo en su fecha
+              </span>
+              <span className="block text-xs mt-0.5" style={{ color: 'var(--ink2)' }}>
+                Se descuenta de tu saldo sin tocar «Pagar».
+              </span>
+            </span>
+          </label>
         )}
 
         {tab === 'expense' && (

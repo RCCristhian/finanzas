@@ -77,5 +77,5 @@ export function mergeData(
 
 /** ¿Hay algo que valga la pena guardar? Una página en blanco nunca se sube sobre la nube. */
 export const hasContent = (d: FinanceData): boolean =>
-  d.transactions.length + d.bills.length + d.incomeSources.length + d.debts.length + d.goals.length > 0 ||
+  d.transactions.length + d.bills.length + d.incomeSources.length + d.debts.length + d.goals.length + (d.documents?.length || 0) > 0 ||
   d.accounts.some((a) => a.balance !== 0);
