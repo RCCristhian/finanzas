@@ -24,10 +24,10 @@ function yesterdayISO(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export const QuickView: React.FC<{ onOpenFull: () => void }> = ({ onOpenFull }) => {
+export const QuickView: React.FC<{ onOpenFull: () => void; startType?: QuickType | null }> = ({ onOpenFull, startType = null }) => {
   const { data, accounts, ready, quickPending, syncStatus, quickAdd, quickUndo, updateSettings } = useFinance();
   const today = useToday();
-  const [type, setType] = useState<QuickType | null>(null);
+  const [type, setType] = useState<QuickType | null>(startType);
   const [saved, setSaved] = useState<Transaction | null>(null);
 
   const hidden = data.settings.privacyMode;

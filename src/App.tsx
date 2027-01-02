@@ -77,6 +77,8 @@ const startsQuick = (): boolean =>
 
 /** Se lee al cargar: la entrada (/acceso.js) limpia la dirección antes de mostrar la página. */
 const opensDocs = window.location.hash === '#documentos';
+/** El botón «+ Gasto» del círculo abre directo el registro con /finanzas/#gasto */
+const opensExpense = window.location.hash === '#gasto';
 
 const AppShell: React.FC = () => {
   const { data, ready, accounts, syncStatus, lastSyncedAt, toast, updateSettings, syncNow } = useFinance();
@@ -84,7 +86,7 @@ const AppShell: React.FC = () => {
   // El círculo abre directo en Documentos con /finanzas/#documentos
   const [activeTab, setActiveTab] = useState<NavTab>(() => (opensDocs ? 'docs' : 'dashboard'));
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
-  const [txModalOpen, setTxModalOpen] = useState(false);
+  const [txModalOpen, setTxModalOpen] = useState(() => opensExpense && !startsQuick());
   const [txDefaultType, setTxDefaultType] = useState<TransactionType>('expense');
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [recurringModalOpen, setRecurringModalOpen] = useState(false);
@@ -171,7 +173,7 @@ const AppShell: React.FC = () => {
   if (quick) {
     return (
       <>
-        <QuickView onOpenFull={() => setQuick(false)} />
+        <QuickView startType={opensExpense ? 'expense' : null} onOpenFull={() => setQuick(false)} />
         {toastBox}
       </>
     );
