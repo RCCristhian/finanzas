@@ -16,6 +16,9 @@ const REPEAT_OPTIONS: Array<{ id: Repeat; label: string }> = [
   { id: 'yearly', label: 'Cada año' },
 ];
 
+/** El sueldo se lleva solo en «Sueldos»: aquí quedan Negocio, Otros Ingresos y las categorías propias. */
+const NOT_OFFERED = ['cat_salary', 'cat_bonus', 'cat_freelance', 'cat_invest_inc', 'cat_refund'];
+
 interface TransactionModalProps {
   open: boolean;
   onClose: () => void;
@@ -47,11 +50,15 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const asksRepeat = type === 'income' && !editingTx?.incomeSourceId;
   const repeat: Repeat =
     repeatPick ||
-    (editingTx ? 'once' : sameKind[0] ? `src:${sameKind[0].id}` : categoryId === 'cat_salary' ? 'monthly' : 'once');
+    (editingTx ? 'once' : sameKind[0] ? `src:${sameKind[0].id}` : 'once');
 
   const filteredCategories = useMemo(
     () => data.categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense')),
     [data.categories, type]
+  );
+  // Un movimiento antiguo conserva su categoría al editarlo
+  const offeredCategories = filteredCategories.filter(
+    (c) => !NOT_OFFERED.includes(c.id) || c.id === editingTx?.categoryId
   );
 
   useEffect(() => {
@@ -76,7 +83,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       const secondAcc = accounts[1]?.id || firstAcc;
       setAccountId(firstAcc);
       setToAccountId(secondAcc);
-      const cats = data.categories.filter((c) => c.type === (defaultType === 'income' ? 'income' : 'expense'));
+      const cats = data.categories.filter(
+        (c) => c.type === (defaultType === 'income' ? 'income' : 'expense') && !NOT_OFFERED.includes(c.id)
+      );
       setCategoryId(cats[0]?.id || '');
       setDate(getTodayISO());
       setNotes('');
@@ -86,7 +95,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   useEffect(() => {
     if (type === 'transfer') return;
     if (!filteredCategories.some((c) => c.id === categoryId)) {
-      setCategoryId(filteredCategories[0]?.id || '');
+      setCategoryId((filteredCategories.find((c) => !NOT_OFFERED.includes(c.id)) || filteredCategories[0])?.id || '');
     }
   }, [type, filteredCategories, categoryId]);
 
@@ -331,7 +340,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               {type === 'income' ? '¿Qué ingreso es?' : 'Categoría'}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-44 overflow-y-auto rb-scroll pr-1">
-              {filteredCategories.map((cat) => {
+              {offeredCategories.map((cat) => {
                 const active = categoryId === cat.id;
                 return (
                   <button
@@ -362,6 +371,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 );
               })}
             </div>
+            {type === 'income' && !editingTx && (
+              <p className="text-xs mt-2" style={{ color: 'var(--ink3)' }}>
+                ¿Es tu sueldo? Se registra en «Sueldos».
+              </p>
+            )}
           </div>
         )}
 
@@ -411,7 +425,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               onChange={(e) => setDescription(e.target.value)}
               placeholder={
                 type === 'income'
-                  ? 'Ej. Sueldo quincena, Bono...'
+                  ? 'Ej. Venta, trabajo extra...'
                   : type === 'expense'
                     ? 'Ej. Supermercado, Luz, Almuerzo...'
                     : 'Ej. Pago de tarjeta'

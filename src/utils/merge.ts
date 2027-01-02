@@ -1,4 +1,4 @@
-import { FinanceData } from '../types';
+import { FinanceData, Transaction } from '../types';
 import { roundMoney } from './format';
 
 /**
@@ -59,8 +59,20 @@ function mergeList(base: Obj[], local: Obj[], remote: Obj[]): Obj[] {
   return [...added, ...rest];
 }
 
-export function mergeData(base: FinanceData, local: FinanceData, remote: FinanceData): FinanceData {
-  return mergeObj(base as unknown as Obj, local as unknown as Obj, remote as unknown as Obj) as unknown as FinanceData;
+export function mergeData(
+  base: FinanceData,
+  local: FinanceData,
+  remote: FinanceData,
+  apply?: (accounts: FinanceData['accounts'], tx: Transaction, factor: 1 | -1) => FinanceData['accounts']
+): FinanceData {
+  const out = mergeObj(base as unknown as Obj, local as unknown as Obj, remote as unknown as Obj) as unknown as FinanceData;
+  if (!apply) return out;
+  // El mismo movimiento agregado en los dos lados (un sueldo automático) cuenta una sola vez en el saldo
+  const ids = (d: FinanceData) => new Set(d.transactions.map((t) => t.id));
+  const before = ids(base);
+  const there = ids(remote);
+  const twice = local.transactions.filter((t) => there.has(t.id) && !before.has(t.id));
+  return twice.length ? { ...out, accounts: twice.reduce((acc, t) => apply(acc, t, -1), out.accounts) } : out;
 }
 
 /** ¿Hay algo que valga la pena guardar? Una página en blanco nunca se sube sobre la nube. */

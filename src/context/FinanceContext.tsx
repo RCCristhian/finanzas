@@ -39,6 +39,8 @@ import {
 } from '../services/liveSync';
 import { accountsInUse } from '../utils/accounts';
 import { applyOps, QuickOp, readOps, writeOps } from '../utils/quickOps';
+import { activateSalaries, settleSalaries } from '../utils/salary';
+import { useToday } from '../utils/today';
 import { hasContent, mergeData, sameData } from '../utils/merge';
 
 const STORAGE_KEY = 'cf_finance_data_v4';
@@ -330,7 +332,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (!clean) againRef.current = true;
         if (clean && sameData(now, next) && now.updatedAt === next.updatedAt) return;
         setData((prev) => {
-          const out = sameData(prev, from) ? next : mergeData(from, prev, next);
+          const out = sameData(prev, from) ? next : mergeData(from, prev, next, applyTransactionToAccounts);
           writeCopy(STORAGE_KEY, out);
           return out;
         });
@@ -376,7 +378,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           // La nube contestó con una copia anterior a la que ya se tenía: manda lo de este equipo
           const time0 = (d: FinanceData) => new Date(d.updatedAt || 0).getTime();
           if (time0(remote) < time0(base)) base = remote;
-          const merged = sameData(local, base) ? remote : mergeData(base, local, remote);
+          const merged = sameData(local, base) ? remote : mergeData(base, local, remote, applyTransactionToAccounts);
           if (sameData(merged, remote)) {
             setBase(remote);
             adopt(before, remote);
@@ -471,6 +473,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
     };
   }, [data.updatedAt, syncNow]);
+
+  // Sueldos automáticos: se agregan al abrir, con los datos de la nube ya cargados, y también si cambia el día
+  const today = useToday();
+  useEffect(() => {
+    if (!lastSyncedAt || syncStatus !== 'synced') return;
+    const settle = (d: FinanceData) => settleSalaries(activateSalaries(d), today, applyTransactionToAccounts);
+    const before = dataRef.current;
+    const after = settle(before);
+    if (after === before) return;
+    mutateData(settle);
+    if (after.transactions.length > before.transactions.length) notify('Tu sueldo se agregó solo');
+  }, [data.incomeSources, today, lastSyncedAt, syncStatus, mutateData, notify]);
 
   // Initial pull + live background polling every 8s + pull on tab focus
   useEffect(() => {

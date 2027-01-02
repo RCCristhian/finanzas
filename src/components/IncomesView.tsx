@@ -3,7 +3,8 @@ import { Plus, Briefcase, CheckCircle2, Pencil, Trash2, Calendar } from 'lucide-
 import { useFinance } from '../context/FinanceContext';
 import { Modal } from './Modal';
 import { Currency, IncomeFrequency, IncomeSource } from '../types';
-import { convertCurrency, formatFullDate, formatMoney, getTodayISO } from '../utils/format';
+import { convertCurrency, formatFullDate, formatMoney, formatShortDate, getTodayISO } from '../utils/format';
+import { addDays, canAuto, nextPayDate, payDaysLabel } from '../utils/salary';
 
 const INCOME_FREQ_LABELS: Record<IncomeFrequency, string> = {
   monthly: 'Mensual',
@@ -43,8 +44,9 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
   const [categoryId, setCategoryId] = useState('cat_salary');
   const [accountId, setAccountId] = useState(accounts[0]?.id || '');
   const [frequency, setFrequency] = useState<IncomeFrequency>('monthly');
-  const [payDaysText, setPayDaysText] = useState('30');
+  const [payDaysText, setPayDaysText] = useState('31');
   const [notes, setNotes] = useState('');
+  const [auto, setAuto] = useState(true);
 
   const incomeCategories = useMemo(
     () => data.categories.filter((c) => c.type === 'income'),
@@ -59,8 +61,9 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
     setCategoryId(incomeCategories[0]?.id || 'cat_salary');
     setAccountId(accounts.find((a) => a.type === 'bank')?.id || accounts[0]?.id || '');
     setFrequency('monthly');
-    setPayDaysText('30');
+    setPayDaysText('31');
     setNotes('');
+    setAuto(true);
     setModalOpen(true);
   };
 
@@ -74,6 +77,7 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
     setFrequency(src.frequency);
     setPayDaysText(src.payDays.join(', '));
     setNotes(src.notes || '');
+    setAuto(Boolean(src.autoFrom));
     setModalOpen(true);
   };
 
@@ -101,10 +105,12 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
       categoryId,
       accountId,
       frequency,
-      payDays: days.length ? days : [30],
+      payDays: days.length ? days : [31],
       active: editing?.active ?? true,
       notes: notes.trim() || undefined,
       lastReceivedDate: editing?.lastReceivedDate,
+      // Cuenta desde hoy: lo anterior no se agrega
+      autoFrom: auto && canAuto(frequency) ? editing?.autoFrom || addDays(getTodayISO(), -1) : undefined,
     });
     setModalOpen(false);
   };
@@ -201,10 +207,26 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
                       {src.name}
                     </h4>
                     <p className="text-xs mt-0.5" style={{ color: 'var(--ink3)' }}>
-                      {INCOME_FREQ_LABELS[src.frequency]} · Días: {src.payDays.join(', ')}
+                      {INCOME_FREQ_LABELS[src.frequency]} · {payDaysLabel(src.payDays)}
                     </p>
                   </div>
                 </div>
+
+                {canAuto(src.frequency) && (
+                  <label className="flex items-center gap-3 min-h-[44px] px-3 rounded-xl cursor-pointer" style={{ background: 'var(--glass2)' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(src.autoFrom)}
+                      onChange={(e) => saveIncomeSource({ ...src, autoFrom: e.target.checked ? addDays(getTodayISO(), -1) : undefined })}
+                      className="w-5 h-5 shrink-0"
+                    />
+                    <span className="text-xs font-semibold" style={{ color: 'var(--ink2)' }}>
+                      {src.autoFrom
+                        ? `Se agrega solo. Próximo: ${formatShortDate(nextPayDate(src, addDays(src.autoFrom, 1)) || '')}`
+                        : 'Agregar solo el día de pago'}
+                    </span>
+                  </label>
+                )}
 
                 {src.notes && (
                   <p className="text-xs px-3 py-2 rounded-xl" style={{ background: 'var(--glass2)', color: 'var(--ink2)' }}>
@@ -315,7 +337,7 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-                Día(s) de pago (ej: 15, 30)
+                Día(s) de pago (31 = fin de mes)
               </label>
               <input type="text" value={payDaysText} onChange={(e) => setPayDaysText(e.target.value)} className="rb-input text-sm" />
             </div>
@@ -348,6 +370,19 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
               </div>
             )}
           </div>
+          {canAuto(frequency) && (
+            <label className="flex items-start gap-3 px-4 py-3 rounded-2xl cursor-pointer" style={{ background: 'var(--glass2)' }}>
+              <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="w-5 h-5 mt-0.5 shrink-0" />
+              <span>
+                <span className="block text-sm font-semibold" style={{ color: 'var(--ink)' }}>
+                  Agregar solo el día de pago
+                </span>
+                <span className="block text-xs mt-0.5" style={{ color: 'var(--ink2)' }}>
+                  Se suma a tu saldo sin tocar «Cobrar».
+                </span>
+              </span>
+            </label>
+          )}
           <div>
             <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
               Notas (opcional)

@@ -106,6 +106,8 @@ export interface IncomeSource {
   active: boolean;
   notes?: string;
   lastReceivedDate?: string;
+  /** Se agrega solo cada día de pago posterior a esta fecha. Sin fecha: se cobra a mano. */
+  autoFrom?: string;
 }
 
 export interface Budget {
@@ -163,6 +165,8 @@ export interface AppSettings {
   pinCode: string | null;
   userName: string;
   dismissedWelcome?: boolean;
+  /** Los sueldos anotados antes de 2027 ya se pasaron a cobro automático */
+  salariesAuto?: boolean;
 }
 
 export interface FinanceData {

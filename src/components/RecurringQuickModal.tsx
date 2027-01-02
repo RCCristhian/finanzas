@@ -4,6 +4,7 @@ import { Modal } from './Modal';
 import { useFinance } from '../context/FinanceContext';
 import { BillFrequency, Currency, IncomeFrequency } from '../types';
 import { getTodayISO } from '../utils/format';
+import { addDays, canAuto } from '../utils/salary';
 
 export type RecurringQuickMode = 'expense' | 'income';
 
@@ -44,7 +45,7 @@ const INCOME_PRESETS: Array<{
   freq: IncomeFrequency;
   days: string;
 }> = [
-  { label: 'Sueldo Mensual', icon: '💼', categoryId: 'cat_salary', freq: 'monthly', days: '30' },
+  { label: 'Sueldo Mensual', icon: '💼', categoryId: 'cat_salary', freq: 'monthly', days: '31' },
   { label: 'Sueldo Quincenal', icon: '📆', categoryId: 'cat_salary', freq: 'biweekly', days: '15, 30' },
   { label: 'Freelance Fijo', icon: '💻', categoryId: 'cat_freelance', freq: 'monthly', days: '15' },
   { label: 'Alquiler / Renta', icon: '🏠', categoryId: 'cat_other_inc', freq: 'monthly', days: '5' },
@@ -69,8 +70,9 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
   const [billFreq, setBillFreq] = useState<BillFrequency>('monthly');
   const [dueDate, setDueDate] = useState(getTodayISO());
   const [incFreq, setIncFreq] = useState<IncomeFrequency>('monthly');
-  const [payDays, setPayDays] = useState('30');
+  const [payDays, setPayDays] = useState('31');
   const [notes, setNotes] = useState('');
+  const [auto, setAuto] = useState(true);
   const [logNow, setLogNow] = useState(false);
   const [isInstallment, setIsInstallment] = useState(false);
   const [remainingCuotas, setRemainingCuotas] = useState('3');
@@ -88,8 +90,9 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
     setDueDate(getTodayISO());
     setBillFreq('monthly');
     setIncFreq('monthly');
-    setPayDays('30');
+    setPayDays('31');
     setNotes('');
+    setAuto(true);
     setLogNow(false);
     setIsInstallment(false);
     setRemainingCuotas('3');
@@ -155,8 +158,9 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
         categoryId,
         accountId,
         frequency: incFreq,
-        payDays: days.length ? days : [30],
+        payDays: days.length ? days : [31],
         active: true,
+        autoFrom: auto && canAuto(incFreq) ? addDays(getTodayISO(), -1) : undefined,
         notes: notes.trim() || undefined,
       });
     }
@@ -367,13 +371,13 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--ink2)' }}>
-                  Día(s) de pago (ej. 15, 30)
+                  Día(s) de pago (31 = fin de mes)
                 </label>
                 <input
                   type="text"
                   value={payDays}
                   onChange={(e) => setPayDays(e.target.value)}
-                  placeholder="30"
+                  placeholder="31"
                   className="rb-input text-sm"
                 />
               </div>
@@ -381,6 +385,19 @@ export const RecurringQuickModal: React.FC<RecurringQuickModalProps> = ({
           )}
         </div>
 
+          {tab === 'income' && canAuto(incFreq) && (
+            <label className="flex items-start gap-3 px-4 py-3 rounded-2xl cursor-pointer" style={{ background: 'var(--glass2)' }}>
+              <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="w-5 h-5 mt-0.5 shrink-0" />
+              <span>
+                <span className="block text-sm font-semibold" style={{ color: 'var(--ink)' }}>
+                  Agregar solo el día de pago
+                </span>
+                <span className="block text-xs mt-0.5" style={{ color: 'var(--ink2)' }}>
+                  Se suma a tu saldo sin tocar «Cobrar».
+                </span>
+              </span>
+            </label>
+          )}
         {/* Account & Notes */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {accounts.length > 1 && (
