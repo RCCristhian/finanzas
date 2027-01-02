@@ -71,11 +71,9 @@ const NAV_ITEMS: Array<{
   { id: 'reports', label: 'Reportes', shortLabel: 'Reportes', icon: BarChart3 },
 ];
 
-/** En el celular, o guardada como app, se abre directo en el registro rápido. */
+/** En el celular se abre directo en el registro rápido. En tablet y PC, siempre la versión completa. */
 const startsQuick = (): boolean =>
-  window.matchMedia('(max-width: 767px)').matches ||
-  window.matchMedia('(display-mode: standalone)').matches ||
-  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 700;
 
 /** Se lee al cargar: la entrada (/acceso.js) limpia la dirección antes de mostrar la página. */
 const opensDocs = window.location.hash === '#documentos';

@@ -184,6 +184,8 @@ export interface AppSettings {
   dismissedWelcome?: boolean;
   /** Los sueldos anotados antes de 2027 ya se pasaron a cobro automático */
   salariesAuto?: boolean;
+  /** Gasto suelto de un mes, escrito a mano para el pronóstico */
+  dailyEstimate?: number;
   /** Retiros de Ray-B que el dueño no quiere pasar a sus finanzas */
   raybSkip?: string[];
 }

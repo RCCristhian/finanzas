@@ -43,6 +43,8 @@ import { applyOps, QuickOp, readOps, writeOps } from '../utils/quickOps';
 import { advanceBill, settleBills } from '../utils/autopay';
 import { activateSalaries, settleSalaries } from '../utils/salary';
 import { useToday } from '../utils/today';
+import { settleRayb } from '../utils/raybAuto';
+import { RaybPart, readRaybParts } from '../services/rayb';
 import { hasContent, mergeData, sameData } from '../utils/merge';
 
 const STORAGE_KEY = 'cf_finance_data_v4';
@@ -216,6 +218,9 @@ interface FinanceContextValue {
 
   // Settings & Data management
   updateSettings: (patch: Partial<AppSettings>) => void;
+  /** Tu parte de Ray-B. Vacío mientras se consulta. */
+  raybParts: RaybPart[] | null;
+  raybFailed: boolean;
   loadDemoDataset: () => void;
   resetAllData: () => void;
   importFullData: (incoming: FinanceData) => void;
@@ -484,22 +489,54 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Sueldos y suscripciones automáticos: se agregan al abrir, con los datos de la nube ya cargados, y también si cambia el día
   const today = useToday();
+
+  // Tu parte de Ray-B: se consulta al abrir, al volver a la página y cada 5 minutos
+  const [raybParts, setRaybParts] = useState<RaybPart[] | null>(null);
+  const [raybFailed, setRaybFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      if (document.visibilityState !== 'visible') return;
+      readRaybParts().then(
+        (list) => {
+          if (!alive) return;
+          setRaybParts(list);
+          setRaybFailed(false);
+        },
+        () => alive && setRaybFailed(true)
+      );
+    };
+    load();
+    const timer = window.setInterval(load, 300000);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, []);
+
   useEffect(() => {
     if (!lastSyncedAt || syncStatus !== 'synced') return;
-    const settle = (d: FinanceData) =>
-      settleBills(settleSalaries(activateSalaries(d), today, applyTransactionToAccounts), today, applyTransactionToAccounts);
+    const settle = (d: FinanceData) => {
+      const out = settleBills(settleSalaries(activateSalaries(d), today, applyTransactionToAccounts), today, applyTransactionToAccounts);
+      return raybParts ? settleRayb(out, raybParts, today, applyTransactionToAccounts) : out;
+    };
     const before = dataRef.current;
     const after = settle(before);
     if (after === before) return;
     mutateData(settle);
     const added = after.transactions.filter((t) => !before.transactions.some((b) => b.id === t.id));
     const paid = added.filter((t) => t.type === 'expense').map((t) => t.description.replace('Pago: ', ''));
+    const rayb = added.filter((t) => t.id.startsWith('rayb_'));
     const said = [
-      added.length > paid.length ? 'Tu sueldo se agregó solo' : '',
+      added.length > paid.length + rayb.length ? 'Tu sueldo se agregó solo' : '',
+      rayb.length ? (rayb.length === 1 ? `${rayb[0].description} se sumó solo` : `${rayb.length} retiros de Ray-B se sumaron solos`) : '',
+      before.transactions.some((t) => t.id.startsWith('rayb_') && !after.transactions.some((a) => a.id === t.id)) ? 'Se quitó un retiro que desmarcaste en Ray-B' : '',
       paid.length ? (paid.length === 1 ? `${paid[0]} se pagó solo` : `${paid.length} pagos se descontaron solos`) : '',
     ].filter(Boolean);
     if (said.length) notify(said.join(' · '));
-  }, [data.incomeSources, data.bills, today, lastSyncedAt, syncStatus, mutateData, notify]);
+  }, [data.incomeSources, data.bills, raybParts, today, lastSyncedAt, syncStatus, mutateData, notify]);
 
   // Initial pull + live background polling every 8s + pull on tab focus
   useEffect(() => {
@@ -638,6 +675,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           ...prev,
           accounts,
           transactions: prev.transactions.filter((t) => t.id !== id),
+          // Un retiro de Ray-B eliminado a propósito no vuelve a sumarse solo
+          settings: id.startsWith('rayb_')
+            ? { ...prev.settings, raybSkip: [...new Set([...(prev.settings.raybSkip || []), id.slice(5)])] }
+            : prev.settings,
         };
       });
       notify('Movimiento eliminado y saldo recalculado', 'info');
@@ -1218,6 +1259,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         saveCategory,
         deleteCategory,
         updateSettings,
+        raybParts,
+        raybFailed,
         loadDemoDataset,
         resetAllData,
         importFullData,

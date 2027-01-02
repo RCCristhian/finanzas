@@ -15,6 +15,7 @@ import { Bill, NavTab, TransactionType } from '../types';
 import { RecurringQuickMode } from './RecurringQuickModal';
 import { MonthlySummaryCard } from './MonthlySummaryCard';
 import { FreeMonthCard } from './FreeMonthCard';
+import { ForecastCard } from './ForecastCard';
 import { DashboardExtra } from './DashboardExtra';
 import { PayBillModal } from './PayBillModal';
 import { isInstallmentBill, summarizeMonthly } from '../utils/recurring';
@@ -280,6 +281,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Lo que queda libre del mes, y lo propio de cada quien */}
       <FreeMonthCard month={selectedMonth} onNavigate={onNavigate} />
+      <ForecastCard netWorth={netWorth} />
       <DashboardExtra />
 
       {/* Gasto mensual: suscripciones, fijos y cuotas */}
