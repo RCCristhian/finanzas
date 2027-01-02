@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Delete, Eye, EyeOff, LayoutGrid, Minus, Plus, X } from 'lucide-react';
+import { Check, Delete, Eye, EyeOff, LayoutGrid, Minus, Pencil, Plus, X } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { Category, Transaction } from '../types';
 import {
@@ -10,27 +10,13 @@ import {
   roundMoney,
 } from '../utils/format';
 import { useToday } from '../utils/today';
+import { expenseChoices, shortName } from '../utils/categories';
+import { CategoryEditor } from './CategoryEditor';
 
 type QuickType = 'expense' | 'income';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'];
 const VISIBLE = 8;
-
-/** Nombre corto para que quepa bajo el icono: lo que va antes de «/» o «(». */
-const SHORT: Record<string, string> = {
-  Alimentación: 'Mercado',
-  Restaurantes: 'Comida',
-  Entretenimiento: 'Salidas',
-  Suscripciones: 'Suscrip.',
-  'Pago de Deudas': 'Deudas',
-  'Cuidado Personal': 'Personal',
-  'Otros Gastos': 'Otros',
-  'Otros Ingresos': 'Otros',
-};
-function shortName(name: string): string {
-  const base = name.split(/\s*[/(]/)[0].trim() || name;
-  return SHORT[base] || base;
-}
 
 function yesterdayISO(): string {
   const d = new Date();
@@ -199,20 +185,14 @@ const QuickEntry: React.FC<{
   });
   const account = accounts.find((a) => a.id === accountId) || accounts[0];
 
-  // Primero las categorías que más usa; se ordena una vez para que no se muevan bajo el dedo.
-  const [categories] = useState<Category[]>(() => {
-    const uses: Record<string, number> = {};
-    for (const t of data.transactions) uses[t.categoryId] = (uses[t.categoryId] || 0) + 1;
-    const everyday = ['cat_food', 'cat_dining', 'cat_transport', 'cat_entertainment', 'cat_health', 'cat_shopping'];
-    const rank = (c: Category) => {
-      const i = everyday.indexOf(c.id);
-      return i < 0 ? everyday.length : i;
-    };
-    return data.categories
-      .filter((c) => c.type === type)
-      .sort((a, b) => (uses[b.id] || 0) - (uses[a.id] || 0) || rank(a) - rank(b));
-  });
-  const income = categories.find((c) => c.id === 'cat_other_inc') || categories[0];
+  // Primero las de a la mano y después las que más usa. Cambia solo al editarlas.
+  const [editing, setEditing] = useState(false);
+  const categories = useMemo<Category[]>(
+    () => (type === 'expense' ? expenseChoices(data) : data.categories.filter((c) => c.type === 'income' && !c.hidden)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [type, data.categories, data.settings.quickCats]
+  );
+  const income = categories.find((c) => c.id === 'cat_other_inc') || categories[0] || data.categories.find((c) => c.type === 'income');
   const hasMore = categories.length > VISIBLE;
   const shown = showAll || !hasMore ? categories : categories.slice(0, VISIBLE - 1);
 
@@ -230,6 +210,7 @@ const QuickEntry: React.FC<{
 
   // Con teclado físico también se puede escribir.
   useEffect(() => {
+    if (editing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (/^[0-9]$/.test(e.key)) press(e.key);
@@ -239,7 +220,7 @@ const QuickEntry: React.FC<{
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
+  }, [onCancel, editing]);
 
   const save = (cat: Category) => {
     if (doneRef.current) return;
@@ -310,6 +291,12 @@ const QuickEntry: React.FC<{
               <span>{showAll ? 'Menos' : 'Más'}</span>
             </button>
           )}
+          {(showAll || !hasMore) && (
+            <button type="button" onClick={() => setEditing(true)} className="rb-quick-cat" data-on="true">
+              <Pencil className="w-6 h-6" />
+              <span>Editar</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -328,6 +315,8 @@ const QuickEntry: React.FC<{
           ))}
         </div>
       )}
+
+      {editing && <CategoryEditor onClose={() => setEditing(false)} />}
 
       {/* Un ingreso se guarda solo con el monto; qué es y si se repite se elige en la versión completa. */}
       {type === 'income' && income && (

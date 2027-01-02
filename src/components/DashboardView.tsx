@@ -14,8 +14,8 @@ import { paysAlone } from '../utils/autopay';
 import { Bill, NavTab, TransactionType } from '../types';
 import { RecurringQuickMode } from './RecurringQuickModal';
 import { MonthlySummaryCard } from './MonthlySummaryCard';
-import { FreeMonthCard } from './FreeMonthCard';
 import { ForecastCard } from './ForecastCard';
+import { worthOf } from '../utils/worth';
 import { DashboardExtra } from './DashboardExtra';
 import { PayBillModal } from './PayBillModal';
 import { isInstallmentBill, summarizeMonthly } from '../utils/recurring';
@@ -54,29 +54,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     convertCurrency(amount, cur, primaryCurrency, data.settings);
 
   // 1. Net Worth & Vitals
-  const { netWorth, totalAssets, totalDebt, owedToMe } = useMemo(() => {
-    let assets = 0;
-    let cardDebt = 0;
-    for (const acc of accounts) {
-      if (!acc.includeInNetWorth) continue;
-      const val = toPrimary(acc.balance, acc.currency);
-      if (acc.type === 'credit_card') cardDebt += val;
-      else assets += val;
-    }
-    const loansOwed = data.debts
-      .filter((d) => d.direction === 'i_owe')
-      .reduce((sum, d) => sum + toPrimary(Math.max(0, d.totalAmount - d.paidAmount), d.currency), 0);
-    const receivable = data.debts
-      .filter((d) => d.direction === 'owed_to_me')
-      .reduce((sum, d) => sum + toPrimary(Math.max(0, d.totalAmount - d.paidAmount), d.currency), 0);
-
-    return {
-      totalAssets: assets,
-      totalDebt: cardDebt + loansOwed,
-      owedToMe: receivable,
-      netWorth: assets - cardDebt - loansOwed,
-    };
-  }, [accounts, data.debts, data.settings]);
+  const worth = useMemo(() => worthOf(data, accounts), [data, accounts]);
+  const { main: netWorth, assets: totalAssets, debts: totalDebt } = worth;
+  const owedToMe = useMemo(
+    () =>
+      data.debts
+        .filter((d) => d.direction === 'owed_to_me')
+        .reduce((sum, d) => sum + toPrimary(Math.max(0, d.totalAmount - d.paidAmount), d.currency), 0),
+    [data.debts, data.settings]
+  );
 
   // 2. Month Cashflow & Categories
   const { monthIncome, monthExpense, prevMonthExpense, categoryBreakdown } = useMemo(() => {
@@ -235,6 +221,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <p className="font-num text-4xl sm:text-5xl font-extrabold mt-2 tracking-tight" style={{ color: 'var(--ink)' }}>
                 {formatMoney(netWorth, primaryCurrency, privacyMode)}
               </p>
+              {worth.other.map((o) => (
+                <p key={o.currency} className="font-num text-2xl sm:text-3xl font-extrabold mt-1.5 tracking-tight" style={{ color: 'var(--ok)' }} data-other>
+                  {formatMoney(o.amount, o.currency, privacyMode)}
+                </p>
+              ))}
 
               {/* 3 Distinct Vital Pills */}
               <div className="flex flex-wrap items-center gap-2.5 mt-4 text-xs">
@@ -279,9 +270,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
-      {/* Lo que queda libre del mes, y lo propio de cada quien */}
-      <FreeMonthCard month={selectedMonth} onNavigate={onNavigate} />
-      <ForecastCard netWorth={netWorth} />
+      {/* Pronóstico y lo propio de cada quien */}
+      <ForecastCard worth={worth} />
       <DashboardExtra />
 
       {/* Gasto mensual: suscripciones, fijos y cuotas */}

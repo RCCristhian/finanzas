@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from 'lucide-react';
 import { Modal } from './Modal';
+import { CategoryEditor } from './CategoryEditor';
+import { expenseChoices } from '../utils/categories';
 import { useFinance } from '../context/FinanceContext';
 import { IncomeFrequency, Transaction, TransactionType } from '../types';
 import { convertCurrency, CURRENCY_META, formatMoney, getTodayISO, roundMoney } from '../utils/format';
@@ -47,14 +49,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [repeatPick, setRepeatPick] = useState<Repeat | ''>('');
 
   const sameKind = data.incomeSources.filter((s) => s.active && s.categoryId === categoryId);
+  const [editCats, setEditCats] = useState(false);
   const asksRepeat = type === 'income' && !editingTx?.incomeSourceId;
   const repeat: Repeat =
     repeatPick ||
     (editingTx ? 'once' : sameKind[0] ? `src:${sameKind[0].id}` : 'once');
 
   const filteredCategories = useMemo(
-    () => data.categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense')),
-    [data.categories, type]
+    () => {
+      const kept = data.categories.filter((c) => c.hidden && c.id === editingTx?.categoryId && c.type === type);
+      return [...kept, ...(type === 'income' ? data.categories.filter((c) => c.type === 'income' && !c.hidden) : expenseChoices(data))];
+    },
+    [data, type, editingTx]
   );
   // Un movimiento antiguo conserva su categoría al editarlo
   const offeredCategories = filteredCategories.filter(
@@ -83,14 +89,16 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       const secondAcc = accounts[1]?.id || firstAcc;
       setAccountId(firstAcc);
       setToAccountId(secondAcc);
-      const cats = data.categories.filter(
-        (c) => c.type === (defaultType === 'income' ? 'income' : 'expense') && !NOT_OFFERED.includes(c.id)
-      );
+      const cats = (
+        defaultType === 'income' ? data.categories.filter((c) => c.type === 'income' && !c.hidden) : expenseChoices(data)
+      ).filter((c) => !NOT_OFFERED.includes(c.id));
       setCategoryId(cats[0]?.id || '');
       setDate(getTodayISO());
       setNotes('');
     }
-  }, [open, editingTx, defaultType, accounts, data.categories]);
+    // Solo al abrir: si no, editar una categoría borraría lo que se está escribiendo
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editingTx, defaultType]);
 
   useEffect(() => {
     if (type === 'transfer') return;
@@ -175,6 +183,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const currencySym = CURRENCY_META[sourceAcc?.currency || data.settings.primaryCurrency].symbol;
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -336,9 +345,16 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         {/* Categories */}
         {type !== 'transfer' && (
           <div>
-            <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--ink2)' }}>
-              {type === 'income' ? '¿Qué ingreso es?' : 'Categoría'}
-            </label>
+            <div className="flex items-center justify-between gap-3 mb-1.5">
+              <span className="text-xs font-semibold" style={{ color: 'var(--ink2)' }}>
+                {type === 'income' ? '¿Qué ingreso es?' : 'Categoría'}
+              </span>
+              {type === 'expense' && (
+                <button type="button" onClick={() => setEditCats(true)} className="text-xs font-semibold min-h-8 px-1" style={{ color: 'var(--hanko-hi)' }}>
+                  Editar categorías
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-44 overflow-y-auto rb-scroll pr-1">
               {offeredCategories.map((cat) => {
                 const active = categoryId === cat.id;
@@ -470,5 +486,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         </div>
       </form>
     </Modal>
+    {open && editCats && <CategoryEditor onClose={() => setEditCats(false)} />}
+    </>
   );
 };

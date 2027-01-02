@@ -1,20 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { formatMoney, formatMonthLabel } from '../utils/format';
 import { forecast } from '../utils/forecast';
+import { Worth } from '../utils/worth';
 import { useToday } from '../utils/today';
 
 const monthName = (key: string) => formatMonthLabel(key).split(' ')[0].toLowerCase();
 
 /** Pronóstico: lo que tienes, más lo que cobrarás, menos lo que gastarás. De este mes o del próximo. */
-export const ForecastCard: React.FC<{ netWorth: number }> = ({ netWorth }) => {
+export const ForecastCard: React.FC<{ worth: Worth }> = ({ worth }) => {
   const { data, updateSettings } = useFinance();
   const today = useToday();
-  const [pick, setPick] = useState<0 | 1>(1);
+  const [pick, setPick] = useState<0 | 1>(0);
   const [draft, setDraft] = useState<string | null>(null);
+  // Abre en el mes actual, y al cambiar de mes vuelve a él
+  const month = today.slice(0, 7);
+  useEffect(() => setPick(0), [month]);
   const { primaryCurrency, privacyMode } = data.settings;
-  const f = forecast(data, netWorth, today);
+  const f = forecast(data, worth.main, today);
   if (!f.months.some((m) => m.income || m.out)) return null;
   const m = f.months[pick];
   const name = monthName(m.month);
@@ -63,6 +67,11 @@ export const ForecastCard: React.FC<{ netWorth: number }> = ({ netWorth }) => {
         >
           {signed(m.end)}
         </p>
+        {worth.other.length > 0 && (
+          <p className="font-num text-lg font-extrabold mt-2" style={{ color: 'var(--ok)' }}>
+            {worth.other.map((o) => `+ ${formatMoney(o.amount, o.currency, privacyMode)}`).join('  ')}
+          </p>
+        )}
         <p className="text-sm mt-3" style={{ color: 'var(--ink2)' }}>
           Aproximado. Cambia con cada gasto o ingreso que anotes.
         </p>

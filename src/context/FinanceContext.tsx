@@ -43,9 +43,10 @@ import { applyOps, QuickOp, readOps, writeOps } from '../utils/quickOps';
 import { advanceBill, settleBills } from '../utils/autopay';
 import { activateSalaries, settleSalaries } from '../utils/salary';
 import { useToday } from '../utils/today';
-import { settleRayb } from '../utils/raybAuto';
+import { addRaybPart, raybInUsd, settleRayb } from '../utils/raybAuto';
 import { RaybPart, readRaybParts } from '../services/rayb';
 import { hasContent, mergeData, sameData } from '../utils/merge';
+import { withGas } from '../utils/categories';
 
 const STORAGE_KEY = 'cf_finance_data_v4';
 
@@ -99,7 +100,7 @@ function hydrateData(incoming: Partial<FinanceData> | null): FinanceData {
       },
     },
     accounts: incoming.accounts || base.accounts,
-    categories: incoming.categories?.length ? incoming.categories : base.categories,
+    categories: withGas(incoming.categories?.length ? incoming.categories : base.categories),
     transactions: incoming.transactions || [],
     bills: incoming.bills || [],
     incomeSources: incoming.incomeSources || [],
@@ -221,6 +222,9 @@ interface FinanceContextValue {
   /** Tu parte de Ray-B. Vacío mientras se consulta. */
   raybParts: RaybPart[] | null;
   raybFailed: boolean;
+  addRayb: (part: RaybPart) => void;
+  /** Pasa a dólares un retiro que se había sumado en soles. */
+  raybToUsd: (txId: string) => void;
   loadDemoDataset: () => void;
   resetAllData: () => void;
   importFullData: (incoming: FinanceData) => void;
@@ -644,6 +648,19 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [mutateData]
   );
 
+  const addRayb = useCallback(
+    (part: RaybPart) => mutateData((prev) => addRaybPart(prev, part, today, applyTransactionToAccounts)),
+    [mutateData, today]
+  );
+
+  const raybToUsd = useCallback(
+    (txId: string) => {
+      mutateData((prev) => raybInUsd(prev, txId, applyTransactionToAccounts));
+      notify('Ahora está en dólares. Cámbialo a soles cuando quieras');
+    },
+    [mutateData, notify]
+  );
+
   const updateTransaction = useCallback(
     (updated: Transaction) => {
       mutateData((prev) => {
@@ -667,14 +684,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const deleteTransaction = useCallback(
     (id: string) => {
       mutateData((prev) => {
-        const existing = prev.transactions.find((t) => t.id === id);
-        const accounts = existing
-          ? applyTransactionToAccounts(prev.accounts, existing, -1)
-          : prev.accounts;
+        // Si era un ingreso en dólares ya cambiado, se va también su cambio
+        const gone = prev.transactions.filter((t) => t.id === id || t.exchangeOf === id);
+        const accounts = gone.reduce((acc, t) => applyTransactionToAccounts(acc, t, -1), prev.accounts);
         return {
           ...prev,
           accounts,
-          transactions: prev.transactions.filter((t) => t.id !== id),
+          transactions: prev.transactions.filter((t) => !gone.includes(t)),
           // Un retiro de Ray-B eliminado a propósito no vuelve a sumarse solo
           settings: id.startsWith('rayb_')
             ? { ...prev.settings, raybSkip: [...new Set([...(prev.settings.raybSkip || []), id.slice(5)])] }
@@ -1170,9 +1186,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     (id: string) => {
       mutateData((prev) => ({
         ...prev,
-        categories: prev.categories.filter((c) => c.id !== id),
+        categories: prev.categories.map((c) => (c.id === id ? { ...c, hidden: true } : c)),
       }));
-      notify('Categoría eliminada', 'info');
+      notify('Categoría borrada. Lo ya anotado no cambia', 'info');
     },
     [mutateData, notify]
   );
@@ -1261,6 +1277,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateSettings,
         raybParts,
         raybFailed,
+        addRayb,
+        raybToUsd,
         loadDemoDataset,
         resetAllData,
         importFullData,

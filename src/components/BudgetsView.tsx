@@ -19,7 +19,7 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({ selectedMonth }) => {
   const [limit, setLimit] = useState('');
 
   const expenseCategories = useMemo(
-    () => data.categories.filter((c) => c.type === 'expense'),
+    () => data.categories.filter((c) => c.type === 'expense' && !c.hidden),
     [data.categories]
   );
 

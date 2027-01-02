@@ -74,8 +74,8 @@ export const BillsView: React.FC = () => {
   const autoOn = autoPick ?? (!isInstallment && categoryId === 'cat_subscriptions');
 
   const expenseCategories = useMemo(
-    () => data.categories.filter((c) => c.type === 'expense'),
-    [data.categories]
+    () => data.categories.filter((c) => c.type === 'expense' && (!c.hidden || c.id === categoryId)),
+    [data.categories, categoryId]
   );
 
   const openNew = () => {

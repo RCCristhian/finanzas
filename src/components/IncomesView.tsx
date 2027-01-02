@@ -49,7 +49,7 @@ export const IncomesView: React.FC<IncomesViewProps> = ({ selectedMonth }) => {
   const [auto, setAuto] = useState(true);
 
   const incomeCategories = useMemo(
-    () => data.categories.filter((c) => c.type === 'income'),
+    () => data.categories.filter((c) => c.type === 'income' && !c.hidden),
     [data.categories]
   );
 

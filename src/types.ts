@@ -34,6 +34,8 @@ export interface Category {
   icon: string;
   color: string;
   bucket?: BudgetBucket;
+  /** Borrada: no se ofrece, pero lo ya anotado conserva su nombre */
+  hidden?: boolean;
 }
 
 export type TransactionType = 'expense' | 'income' | 'transfer';
@@ -56,6 +58,8 @@ export interface Transaction {
   incomeSourceId?: string;
   debtId?: string;
   goalId?: string;
+  /** Cambio de moneda: el ingreso del que salieron estos dólares */
+  exchangeOf?: string;
   createdAt: string;
 }
 
@@ -186,6 +190,8 @@ export interface AppSettings {
   salariesAuto?: boolean;
   /** Gasto suelto de un mes, escrito a mano para el pronóstico */
   dailyEstimate?: number;
+  /** Categorías de gasto que salen primero, en orden */
+  quickCats?: string[];
   /** Retiros de Ray-B que el dueño no quiere pasar a sus finanzas */
   raybSkip?: string[];
 }

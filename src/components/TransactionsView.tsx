@@ -14,6 +14,9 @@ import { useFinance } from '../context/FinanceContext';
 import { Transaction, TransactionType } from '../types';
 import { convertCurrency, formatShortDate, formatMoney } from '../utils/format';
 import { exportTransactionsCSV } from '../utils/export';
+import { leftToExchange } from '../utils/exchange';
+import { ExchangeModal } from './ExchangeModal';
+import { dollarsOf } from '../utils/raybAuto';
 
 interface TransactionsViewProps {
   selectedMonth: string;
@@ -26,7 +29,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   onEditTx,
   onOpenNewTx,
 }) => {
-  const { data, accounts, deleteTransaction } = useFinance();
+  const { data, accounts, deleteTransaction, raybToUsd } = useFinance();
+  const [exchange, setExchange] = useState<Transaction | null>(null);
   const { primaryCurrency, privacyMode } = data.settings;
 
   const [query, setQuery] = useState('');
@@ -80,12 +84,6 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           {filtered.length} movimientos mostrados
         </p>
         <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => exportTransactionsCSV(data, scope === 'month' ? selectedMonth : undefined)}
-            className="rb-btn-ghost"
-          >
-            <Download className="w-4 h-4" /> Exportar Excel
-          </button>
           <button onClick={() => onOpenNewTx('expense')} className="rb-btn">
             <Plus className="w-4 h-4" /> Nuevo Movimiento
           </button>
@@ -223,6 +221,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               const cat = catMap.get(tx.categoryId);
               const acc = accMap.get(tx.accountId);
               const toAcc = tx.toAccountId ? accMap.get(tx.toAccountId) : null;
+              const left = leftToExchange(tx, data);
               return (
                 <div
                   key={tx.id}
@@ -263,6 +262,16 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         <p className="text-[11px] truncate mt-0.5" style={{ color: 'var(--ink3)' }}>
                           {tx.notes}
                         </p>
+                      )}
+                      {left > 0 && (
+                        <button onClick={() => setExchange(tx)} className="rb-btn-ghost h-9 px-3.5 text-xs mt-2">
+                          Cambiar a soles{left < tx.amount ? `: quedan ${formatMoney(left, tx.currency, privacyMode)}` : ''}
+                        </button>
+                      )}
+                      {primaryCurrency === 'PEN' && dollarsOf(tx) > 0 && (
+                        <button onClick={() => raybToUsd(tx.id)} className="rb-btn-ghost h-9 px-3.5 text-xs mt-2">
+                          Pasar a dólares: {formatMoney(dollarsOf(tx), 'USD', privacyMode)}
+                        </button>
                       )}
                     </div>
                   </div>
@@ -316,6 +325,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           </div>
         )}
       </div>
+      <div className="text-center">
+        <button
+          onClick={() => exportTransactionsCSV(data, scope === 'month' ? selectedMonth : undefined)}
+          className="rb-btn-ghost"
+        >
+          <Download className="w-4 h-4" /> Exportar Excel
+        </button>
+      </div>
+      {exchange && <ExchangeModal tx={exchange} onClose={() => setExchange(null)} />}
     </div>
   );
 };

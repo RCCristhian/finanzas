@@ -290,7 +290,7 @@ export const SettingsSyncView: React.FC = () => {
               <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
                 Categorías Personalizadas
               </h3>
-              <span className="rb-tag text-[11px]">{data.categories.length} categorías</span>
+              <span className="rb-tag text-[11px]">{data.categories.filter((c) => !c.hidden).length} categorías</span>
             </div>
 
             <form
@@ -325,7 +325,7 @@ export const SettingsSyncView: React.FC = () => {
             </form>
 
             <div className="flex flex-wrap gap-2 max-h-60 overflow-y-auto rb-scroll pt-1 pr-1">
-              {data.categories.map((c) => (
+              {data.categories.filter((c) => !c.hidden).map((c) => (
                 <span key={c.id} className="rb-tag py-1.5 px-3">
                   <span>{c.icon}</span>
                   <span style={{ color: 'var(--ink)' }}>{c.name}</span>

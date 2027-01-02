@@ -1,14 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import type { RaybPart } from '../services/rayb';
 import { formatMoney, formatShortDate } from '../utils/format';
-import { raybPending, raybTx } from '../utils/raybAuto';
-import { useToday } from '../utils/today';
+import { leftToExchange } from '../utils/exchange';
+import { raybPending } from '../utils/raybAuto';
+import { Transaction } from '../types';
+import { ExchangeModal } from './ExchangeModal';
 
 /** Tu parte de Ray-B: lo que puedes retirar. Lo retirado se suma solo; aquí queda solo lo que hay que confirmar. */
 export const DashboardExtra: React.FC = () => {
-  const { data, raybParts: parts, raybFailed, addTransaction, updateSettings, notify } = useFinance();
-  const today = useToday();
+  const { data, raybParts: parts, raybFailed, addRayb, updateSettings, notify } = useFinance();
+  const [exchange, setExchange] = useState<Transaction | null>(null);
   const { privacyMode } = data.settings;
 
   if (!parts) {
@@ -19,10 +21,8 @@ export const DashboardExtra: React.FC = () => {
     ) : null;
   }
 
-  const toMove = raybPending(parts, data).flatMap((p) => {
-    const tx = raybTx(p, data, today);
-    return tx ? [{ p, tx }] : [];
-  });
+  const toMove = raybPending(parts, data);
+  const dollars = data.transactions.filter((t) => t.id.startsWith('rayb_') && leftToExchange(t, data) > 0);
   const totals = (st: RaybPart['st']) =>
     (['USD', 'PEN'] as const)
       .map((cur) => [cur, parts.filter((p) => p.st === st && p.cur === cur).reduce((s, p) => s + p.a, 0)] as const)
@@ -31,10 +31,10 @@ export const DashboardExtra: React.FC = () => {
       .join(' + ');
   const ready = totals('listo');
   const waiting = totals('porcobrar');
-  if (!toMove.length && !ready && !waiting) return null;
+  if (!toMove.length && !ready && !waiting && !dollars.length) return null;
 
-  const move = (tx: (typeof toMove)[number]['tx']) => {
-    addTransaction(tx);
+  const move = (p: RaybPart) => {
+    addRayb(p);
     notify('Tu parte de Ray-B se sumó a tus finanzas');
   };
 
@@ -69,7 +69,7 @@ export const DashboardExtra: React.FC = () => {
             ¿Ya habías anotado este retiro?
           </p>
           <ul>
-            {toMove.map(({ p, tx }) => (
+            {toMove.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3" style={{ borderTop: '1px solid var(--line)' }}>
                 <div className="min-w-0 flex-1 basis-40">
                   <p className="text-sm font-bold break-words" style={{ color: 'var(--ink)' }}>
@@ -80,10 +80,10 @@ export const DashboardExtra: React.FC = () => {
                   </p>
                 </div>
                 <p className="font-num text-base font-extrabold" style={{ color: 'var(--ok)' }}>
-                  + {formatMoney(tx.amount, tx.currency, privacyMode)}
+                  + {formatMoney(p.a, p.cur, privacyMode)}
                 </p>
                 <div className="flex gap-2">
-                  <button onClick={() => move(tx)} className="rb-btn h-10 px-4 text-sm">
+                  <button onClick={() => move(p)} className="rb-btn h-10 px-4 text-sm">
                     No, sumarlo
                   </button>
                   <button
@@ -104,6 +104,34 @@ export const DashboardExtra: React.FC = () => {
           </p>
         )
       )}
+      {dollars.length > 0 && (
+        <>
+          <p className="text-sm font-semibold mt-5 mb-2" style={{ color: 'var(--ink2)' }}>
+            Dólares que aún no cambias
+          </p>
+          <ul>
+            {dollars.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3" style={{ borderTop: '1px solid var(--line)' }}>
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="text-sm font-bold break-words" style={{ color: 'var(--ink)' }}>
+                    {t.description.replace('Ray-B: ', '')}
+                  </p>
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--ink2)' }}>
+                    {formatShortDate(t.date)}
+                  </p>
+                </div>
+                <p className="font-num text-base font-extrabold" style={{ color: 'var(--ink)' }}>
+                  {formatMoney(leftToExchange(t, data), t.currency, privacyMode)}
+                </p>
+                <button onClick={() => setExchange(t)} className="rb-btn-ghost h-10 px-4 text-sm">
+                  Cambiar a soles
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {exchange && <ExchangeModal tx={exchange} onClose={() => setExchange(null)} />}
     </section>
   );
 };
